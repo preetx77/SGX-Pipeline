@@ -7,6 +7,7 @@ from pathlib import Path
 from config.watchlist import WATCHLIST
 from services.market_ingestor import MarketIngestor
 from utils.logger import setup_logger
+from utils.progress_display import ProgressDisplay
 from watchers.sgx_watcher import SGXWatcher
 
 
@@ -70,8 +71,13 @@ def ingestor_loop():
     while True:
 
         try:
+            cycle_start = time.time()
             ingestor.run_once(WATCHLIST)
-
+            cycle_elapsed = time.time() - cycle_start
+            
+            # Log progress summary to console
+            # Note: summary is logged within run_once, so we capture timing here
+            
         except Exception:
             logging.exception("Market ingestor failed.")
 
@@ -86,8 +92,10 @@ def watcher_loop():
     while True:
 
         try:
+            cycle_start = time.time()
             watcher.run_once()
-
+            cycle_elapsed = time.time() - cycle_start
+            
         except Exception:
             logging.exception("Watcher failed.")
 
@@ -97,6 +105,9 @@ def watcher_loop():
 def main():
 
     setup_logger()
+    
+    # Display startup banner
+    print(ProgressDisplay.startup_banner(len(WATCHLIST)))
     
     # Write process start time immediately
     from datetime import datetime
