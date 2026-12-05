@@ -6,8 +6,10 @@ from events.event_engine import EventEngine
 from state.state_manager import StateManager
 from core.classifier import classify
 from core.event_type import EventType
+from utils.progress_display import ProgressDisplay
 
 import logging
+import time
 
 class SGXWatcher:
 
@@ -22,6 +24,8 @@ class SGXWatcher:
 
     def run_once(self):
 
+        cycle_start = time.time()
+        
         logging.info("Checking for new announcements...")
 
         last_processed = self.state.get_last_id()
@@ -41,6 +45,10 @@ class SGXWatcher:
                 self.state.save_last_id(last_processed)
                 logging.debug("Checkpoint refreshed (no new announcements).")
 
+            cycle_elapsed = time.time() - cycle_start
+            progress_line = ProgressDisplay.format_watcher_summary(0, 0, 0, cycle_elapsed)
+            print(progress_line)
+            
             return
 
         logging.info(
@@ -49,6 +57,8 @@ class SGXWatcher:
         )
 
         newest_id = last_processed
+        signals_sent = 0
+        alerts_sent = 0
 
         for announcement in announcements:
 
@@ -74,6 +84,8 @@ class SGXWatcher:
             if documents:
                 try:
                     signal_sent = self.insider_pipeline.process(announcement, documents)
+                    if signal_sent:
+                        signals_sent += 1
                 except Exception as e:
                     logging.error(
                         f"Failed to process insider pipeline for {announcement.announcement_id}: {e}"
@@ -103,6 +115,7 @@ class SGXWatcher:
                     self.notifier.loop.run_until_complete(
                         self.notifier._send(message)
                     )
+                    alerts_sent += 1
                     logging.info(
                         f"Generic notification sent for {announcement.announcement_id} "
                         f"({classification.event_type.value})"
@@ -118,3 +131,12 @@ class SGXWatcher:
             self.state.save_last_id(newest_id)
             logging.info("Checkpoint updated.")
 
+        # Display progress summary
+        cycle_elapsed = time.time() - cycle_start
+        progress_line = ProgressDisplay.format_watcher_summary(
+            len(announcements), 
+            signals_sent, 
+            alerts_sent, 
+            cycle_elapsed
+        )
+        print(progress_line)
