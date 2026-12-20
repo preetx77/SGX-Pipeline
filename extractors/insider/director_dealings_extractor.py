@@ -17,6 +17,9 @@ class DirectorDealingsExtractor:
         Extract director dealing information from announcement and document.
         XFA FIRST: Try XFA extraction, fall back to text extraction if no XFA.
         Returns a DirectorDealing object with extracted fields and extraction_source.
+        
+        If XFA has multiple transactions, returns only the first one.
+        (InsiderPipeline should loop over transactions if multi-trans handling needed.)
         """
         
         text = document.text if document else ""
@@ -45,52 +48,106 @@ class DirectorDealingsExtractor:
         return dealing
     
     def _extract_from_xfa(self, announcement, xfa_data, extraction_source):
-        """Extract from XFA data."""
+        """Extract from XFA data returned by XFAExtractor.extract_from_pdf().
         
-        # Try to parse shares
-        shares = None
-        if xfa_data.get('shares'):
-            try:
-                shares = int(xfa_data['shares'].replace(',', ''))
-            except:
-                pass
+        xfa_data is a dict with keys:
+          - form_type: "Form 1" or "Form 3"
+          - director_name or shareholder_name: person name
+          - issuer_name: company name
+          - notification_date: date string
+          - transactions: list of XFATransaction objects
+          - extraction_source: "xfa"
         
-        # Try to parse price
-        price = None
-        if xfa_data.get('price'):
-            try:
-                price = float(xfa_data['price'])
-            except:
-                pass
+        Each XFATransaction has:
+          - date: transaction date
+          - num_shares: shares (or None if N.A.)
+          - shares_source: "parsed" or "derived"
+          - amt_consideration: amount (or None)
+          - price_per_share: calculated price or None
+          - direction: "BUY", "SELL", "NONE" from holdings change
+          - holdings_before, holdings_after: int or None
+          - circumstances_code: code from XML
+        """
         
-        # Determine transaction type from XFA or use classifier on best text
-        transaction_type = xfa_data.get('transaction_type')
-        if not transaction_type:
-            # Use classifier if not in XFA
-            transaction_type = self.classifier.classify("")
+        # Get director/shareholder name
+        director_name = xfa_data.get('director_name') or xfa_data.get('shareholder_name')
+        
+        # If no transactions, return empty dealing
+        if not xfa_data.get('transactions'):
+            return DirectorDealing(
+                announcement_id=announcement.announcement_id,
+                company_name=announcement.company_name,
+                stock_code=announcement.stock_code,
+                director_name=director_name,
+                extraction_source=extraction_source
+            )
+        
+        # Get first transaction (if multiple, caller should loop)
+        trans = xfa_data['transactions'][0]
+        
+        # Map XFA direction to transaction_type
+        # direction is "BUY", "SELL", "NONE" from holdings change
+        # Map to MARKET_PURCHASE, MARKET_SELL, or UNKNOWN
+        transaction_type = self._map_xfa_direction_to_transaction_type(
+            trans.direction,
+            trans.num_shares,
+            trans.amt_consideration
+        )
         
         # Calculate value
         value = None
-        if shares and price:
-            value = shares * price
+        if trans.num_shares and trans.price_per_share:
+            value = trans.num_shares * trans.price_per_share
+        elif trans.amt_consideration:
+            value = trans.amt_consideration
         
         return DirectorDealing(
             announcement_id=announcement.announcement_id,
             company_name=announcement.company_name,
             stock_code=announcement.stock_code,
-            director_name=xfa_data.get('director_name') or xfa_data.get('shareholder_name'),
+            director_name=director_name,
             transaction_type=transaction_type,
             action=self.classifier.action(transaction_type),
             importance=self.classifier.importance(transaction_type),
-            shares=shares,
-            price=price,
+            shares=trans.num_shares,
+            price=trans.price_per_share,
             value=value,
             currency="SGD",
-            dealing_date=xfa_data.get('date'),
-            direct_interest_before=self._parse_int(xfa_data.get('holdings_before')),
-            direct_interest_after=self._parse_int(xfa_data.get('holdings_after')),
+            dealing_date=trans.date,
+            direct_interest_before=trans.holdings_before,
+            direct_interest_after=trans.holdings_after,
             extraction_source=extraction_source
         )
+    
+    def _map_xfa_direction_to_transaction_type(self, direction, shares, consideration):
+        """Map XFA direction (BUY/SELL/NONE) to transaction_type.
+        
+        Rules:
+        - BUY + consideration → MARKET_PURCHASE
+        - SELL + consideration → MARKET_SELL
+        - NONE → UNKNOWN (no holdings change, could be bonus/rights/etc)
+        - If unsure, return UNKNOWN (never guess)
+        """
+        if direction == "BUY":
+            if consideration is not None and consideration > 0:
+                return "MARKET_PURCHASE"
+            else:
+                # BUY without consideration suggests corporate action, not market purchase
+                return "UNKNOWN"
+        
+        elif direction == "SELL":
+            if consideration is not None and consideration > 0:
+                return "MARKET_SELL"
+            else:
+                return "UNKNOWN"
+        
+        elif direction == "NONE":
+            # No holdings change detected
+            return "UNKNOWN"
+        
+        else:
+            # direction is None or unknown
+            return "UNKNOWN"
     
     def _extract_from_text(self, announcement, text, extraction_source):
         """Extract from text using existing regex-based logic."""
