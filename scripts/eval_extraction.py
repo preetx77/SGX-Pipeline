@@ -46,13 +46,19 @@ def load_fixture_pdf(filename):
     )
     
     doc = Document(
-        document_id="DOC_EVAL",
+        attachment_id="ATT_EVAL",
         announcement_id="EVAL_" + filename[:20],
+        announcement_title="Director Dealings",
+        announcement_category="Disclosure of Interest",
+        company_name="Test Company",
+        stock_code="TST",
         filename=filename,
-        document_type="DIRECTOR_DEALINGS",
-        text=""
+        local_path=str(pdf_path),
+        text="",
+        page_count=1,
+        word_count=0,
+        document_type="DIRECTOR_DEALINGS"
     )
-    doc.path = str(pdf_path)
     
     return announcement, doc
 

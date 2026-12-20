@@ -61,13 +61,19 @@ def load_fixture_pdf(filename):
     
     # Create mock document with PDF path
     doc = Document(
-        document_id="DOC_001",
+        attachment_id="ATT_001",
         announcement_id="TEST_001",
+        announcement_title="Director Dealings",
+        announcement_category="Disclosure of Interest",
+        company_name="Test Company",
+        stock_code="TST",
         filename=filename,
-        document_type="DIRECTOR_DEALINGS",
-        text=""  # Will be populated by extractor
+        local_path=str(pdf_path),
+        text="",
+        page_count=1,
+        word_count=0,
+        document_type="DIRECTOR_DEALINGS"
     )
-    doc.path = str(pdf_path)
     
     return announcement, doc
 
@@ -143,11 +149,18 @@ def test_extraction_source_tracking(extractor):
     )
     
     doc = Document(
-        document_id="DOC_002",
+        attachment_id="ATT_002",
         announcement_id="TEST_002",
+        announcement_title="Test",
+        announcement_category="Disclosure",
+        company_name="Test Co",
+        stock_code="TC",
         filename="test.pdf",
-        document_type="DIRECTOR_DEALINGS",
-        text="Some test text with no real data"
+        local_path="/tmp/test.pdf",
+        text="Some test text with no real data",
+        page_count=1,
+        word_count=5,
+        document_type="DIRECTOR_DEALINGS"
     )
     
     dealing = extractor.extract(announcement, doc)

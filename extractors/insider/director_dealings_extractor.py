@@ -20,7 +20,7 @@ class DirectorDealingsExtractor:
         """
         
         text = document.text if document else ""
-        pdf_path = document.path if hasattr(document, 'path') else None
+        pdf_path = document.local_path if hasattr(document, 'local_path') and document.local_path else None
 
         logging.debug("\n" + "=" * 100)
         logging.debug("DIRECTOR DEALINGS PDF EXTRACTION")
