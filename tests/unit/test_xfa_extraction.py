@@ -117,12 +117,32 @@ class TestXFAExtraction:
         assert result is not None
         assert result['extraction_source'] == 'xfa'
     
-    def test_no_xfa_data_returns_none(self):
-        """Test that PDFs with no XFA return None."""
+    def test_form3_bain_now_extracts_data(self):
+        """Test that Form 3 PDFs now correctly extract data."""
         result = XFAExtractor.extract_from_pdf("tests/fixtures/pdfs/form3_bain.pdf")
         
-        # Either None or empty transactions
-        assert result is None or len(result.get('transactions', [])) == 0
+        # Should now have data
+        assert result is not None
+        assert result['form_type'] == 'Form 3'
+        assert result['shareholder_name'] == 'Bain Equity Sdn. Bhd.'
+        assert len(result.get('transactions', [])) > 0
+    
+    def test_form3_disposal_sell_direction(self):
+        """Test that Form 3 SELL transaction is correctly identified."""
+        result = XFAExtractor.extract_from_pdf("tests/fixtures/pdfs/form3_disposal.pdf")
+        
+        assert result is not None
+        assert result['form_type'] == 'Form 3'
+        trans = result['transactions'][0]
+        
+        # This is a disposal (sale), so SELL
+        assert trans.direction == 'SELL'
+        assert trans.holdings_before == 158280000
+        assert trans.holdings_after == 0
+        
+        # Shares should be derived from holdings change
+        assert trans.num_shares == 158280000
+        assert trans.shares_source == 'derived'
 
 
 if __name__ == "__main__":

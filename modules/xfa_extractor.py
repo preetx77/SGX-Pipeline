@@ -2,6 +2,8 @@
 """
 XFA Form Extractor - REAL STRUCTURE IMPLEMENTATION
 Extracts from verified SGX Form 1/3 XFA datasets.
+
+Navigation: root (datasets) -> data -> SFA289 -> Form1|Form3 -> Part1|Part2|Part3
 """
 
 import logging
@@ -18,6 +20,7 @@ class XFATransaction:
     trans_seq: Optional[str] = None
     date: Optional[str] = None
     num_shares: Optional[int] = None
+    shares_source: Optional[str] = None  # "parsed" or "derived"
     amt_consideration: Optional[float] = None
     price_per_share: Optional[float] = None
     direction: Optional[str] = None  # BUY, SELL, or NONE
@@ -55,7 +58,7 @@ class XFAExtractor:
     
     @staticmethod
     def parse_xfa_xml(xfa_text: str) -> Optional[ET.Element]:
-        """Parse XFA XML, return root element."""
+        """Parse XFA XML, return root element (datasets)."""
         try:
             root = ET.fromstring(xfa_text)
             return root
@@ -72,35 +75,9 @@ class XFAExtractor:
         return text if text else None
     
     @staticmethod
-    def find_elem(parent, path: str):
-        """Find element by path, handling namespaces."""
-        if parent is None:
-            return None
-        
-        # Try with namespace
-        try:
-            for part in path.split('/'):
-                if not part:
-                    continue
-                # Try with namespace
-                parent = parent.find(f"{{http://www.xfa.org/schema/xfa-data/1.0/}}{part}")
-                if parent is None:
-                    return None
-            return parent
-        except:
-            # Fallback: try without namespace
-            for part in path.split('/'):
-                if not part:
-                    continue
-                parent = parent.find(part)
-                if parent is None:
-                    return None
-            return parent
-    
-    @staticmethod
     def parse_shares(value: Optional[str]) -> Optional[int]:
         """Parse shares: '4,380,000' or 'N.A.' -> int or None."""
-        if not value or value.strip().upper() == 'N.A.':
+        if not value or value.strip().upper() in ('N.A.', 'NOT APPLICABLE'):
             return None
         try:
             return int(value.replace(',', ''))
@@ -110,7 +87,7 @@ class XFAExtractor:
     @staticmethod
     def parse_consideration(value: Optional[str]) -> Optional[float]:
         """Parse consideration: '$569,400.00' or 'N.A.' -> float or None."""
-        if not value or value.strip().upper() == 'N.A.':
+        if not value or value.strip().upper() in ('N.A.', 'NOT APPLICABLE'):
             return None
         try:
             # Strip $, commas, spaces
@@ -138,6 +115,36 @@ class XFAExtractor:
             return "NONE"
     
     @staticmethod
+    def _get_data_element(root: ET.Element) -> Optional[ET.Element]:
+        """Navigate from root (datasets) to data element, handling namespaces."""
+        # Try with namespace first
+        ns = {'xfa': 'http://www.xfa.org/schema/xfa-data/1.0/'}
+        data = root.find('{http://www.xfa.org/schema/xfa-data/1.0/}data')
+        
+        if data is None:
+            # Try without namespace
+            for child in root:
+                if 'data' in child.tag:
+                    data = child
+                    break
+        
+        return data
+    
+    @staticmethod
+    def _get_sfa289_element(root: ET.Element) -> Optional[ET.Element]:
+        """Navigate from root to SFA289 data element."""
+        data = XFAExtractor._get_data_element(root)
+        if data is None:
+            return None
+        
+        # Find SFA289
+        for child in data:
+            if 'SFA289' in child.tag:
+                return child
+        
+        return None
+    
+    @staticmethod
     def extract_form1(root: ET.Element) -> Dict:
         """Extract Form 1 director dealings data."""
         result = {
@@ -149,8 +156,12 @@ class XFAExtractor:
             'extraction_source': 'xfa'
         }
         
-        # Navigate to Form1
-        form1 = root.find('.//Form1')
+        # Navigate to SFA289 -> Form1
+        sfa289 = XFAExtractor._get_sfa289_element(root)
+        if sfa289 is None:
+            return result
+        
+        form1 = sfa289.find('Form1')
         if form1 is None:
             return result
         
@@ -194,6 +205,7 @@ class XFAExtractor:
         
         shares_elem = trans_elem.find('numShares')
         trans.num_shares = XFAExtractor.parse_shares(XFAExtractor.extract_text(shares_elem))
+        trans.shares_source = "parsed" if trans.num_shares is not None else None
         
         cons_elem = trans_elem.find('amtConsideration')
         trans.amt_consideration = XFAExtractor.parse_consideration(XFAExtractor.extract_text(cons_elem))
@@ -232,6 +244,14 @@ class XFAExtractor:
                     
                     # Calculate direction
                     trans.direction = XFAExtractor.calculate_direction(trans.holdings_before, trans.holdings_after)
+                    
+                    # Derive shares if numShares is N.A. but holdings exist
+                    if trans.num_shares is None and trans.holdings_before is not None and trans.holdings_after is not None:
+                        derived_shares = abs(trans.holdings_after - trans.holdings_before)
+                        if derived_shares > 0:
+                            trans.num_shares = derived_shares
+                            trans.shares_source = "derived"
+                    
                     break
         
         return trans if trans.date else None
@@ -248,8 +268,12 @@ class XFAExtractor:
             'extraction_source': 'xfa'
         }
         
-        # Navigate to Form3
-        form3 = root.find('.//Form3')
+        # Navigate to SFA289 -> Form3
+        sfa289 = XFAExtractor._get_sfa289_element(root)
+        if sfa289 is None:
+            return result
+        
+        form3 = sfa289.find('Form3')
         if form3 is None:
             return result
         
@@ -292,6 +316,7 @@ class XFAExtractor:
         
         shares_elem = trans_elem.find('numShares')
         trans.num_shares = XFAExtractor.parse_shares(XFAExtractor.extract_text(shares_elem))
+        trans.shares_source = "parsed" if trans.num_shares is not None else None
         
         cons_elem = trans_elem.find('amtConsideration')
         trans.amt_consideration = XFAExtractor.parse_consideration(XFAExtractor.extract_text(cons_elem))
@@ -328,12 +353,19 @@ class XFAExtractor:
             
             # Calculate direction
             trans.direction = XFAExtractor.calculate_direction(trans.holdings_before, trans.holdings_after)
+            
+            # Derive shares if numShares is N.A. but holdings exist
+            if trans.num_shares is None and trans.holdings_before is not None and trans.holdings_after is not None:
+                derived_shares = abs(trans.holdings_after - trans.holdings_before)
+                if derived_shares > 0:
+                    trans.num_shares = derived_shares
+                    trans.shares_source = "derived"
         
         return trans if trans.date else None
     
     @staticmethod
     def extract_from_pdf(pdf_path: str) -> Optional[Dict]:
-        """Extract all data from PDF."""
+        """Extract all data from PDF. Returns Form 1 or Form 3 data, whichever has content."""
         xfa_text = XFAExtractor.extract_xfa_datasets(pdf_path)
         if not xfa_text:
             return None
@@ -353,4 +385,3 @@ class XFAExtractor:
             return form3
         
         return None
-
