@@ -8,14 +8,17 @@ from config.watchlist import WATCHLIST
 from services.market_ingestor import MarketIngestor
 from utils.logger import setup_logger
 from utils.progress_display import ProgressDisplay
+from utils.storage_manager import StorageManager
 from watchers.sgx_watcher import SGXWatcher
 
 
 INGEST_INTERVAL = 60
 WATCH_INTERVAL = 5
+STORAGE_CHECK_INTERVAL = 3600  # Check every hour
 
 ingestor = None
 watcher = None
+storage_manager = None
 
 
 def cleanup():
@@ -23,10 +26,6 @@ def cleanup():
     global ingestor, watcher
     
     logging.info("Cleaning up resources...")
-    
-    # Note: We do NOT close repositories here to avoid premature connection closure
-    # while threads might still be using them. Let the process exit normally.
-    # Each DatabaseManager connection will be closed by the OS when the process terminates.
     
     # Remove process start file on clean shutdown
     try:
@@ -75,9 +74,6 @@ def ingestor_loop():
             ingestor.run_once(WATCHLIST)
             cycle_elapsed = time.time() - cycle_start
             
-            # Log progress summary to console
-            # Note: summary is logged within run_once, so we capture timing here
-            
         except Exception:
             logging.exception("Market ingestor failed.")
 
@@ -102,9 +98,35 @@ def watcher_loop():
         time.sleep(WATCH_INTERVAL)
 
 
+def storage_loop():
+    """Periodically archive old PDFs and check disk space."""
+    global storage_manager
+    
+    while True:
+        try:
+            # Archive PDFs older than 7 days
+            storage_manager.archive_old_pdfs()
+            
+            # Cleanup logs older than 7 days (beyond RotatingFileHandler rotation)
+            storage_manager.cleanup_old_logs(keep_days=7)
+            
+            # Check disk space
+            storage_manager.check_disk_space(threshold_percent=85)
+            
+        except Exception:
+            logging.exception("Storage management failed.")
+        
+        time.sleep(STORAGE_CHECK_INTERVAL)
+
+
 def main():
 
+    global storage_manager
+    
     setup_logger()
+    
+    # Initialize storage manager
+    storage_manager = StorageManager(archive_days=7)
     
     # Display startup banner
     print(ProgressDisplay.startup_banner(len(WATCHLIST)))
@@ -142,6 +164,11 @@ def main():
 
     threading.Thread(
         target=watcher_loop,
+        daemon=True
+    ).start()
+
+    threading.Thread(
+        target=storage_loop,
         daemon=True
     ).start()
 
