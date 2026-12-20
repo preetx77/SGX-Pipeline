@@ -31,6 +31,17 @@ class InsiderSignalGenerator:
                 "through the open market."
             )
 
+        elif transaction == "OFF_MARKET_PURCHASE":
+
+            signal = True
+            direction = "BULLISH"
+            signal_type = "INSIDER_BUY"
+
+            reason = (
+                "Director purchased shares "
+                "off-market (block trade)."
+            )
+
         elif transaction == "MARKET_SELL":
 
             signal = True
@@ -40,6 +51,17 @@ class InsiderSignalGenerator:
             reason = (
                 "Director sold shares "
                 "through the open market."
+            )
+
+        elif transaction == "OFF_MARKET_SELL":
+
+            signal = True
+            direction = "BEARISH"
+            signal_type = "INSIDER_SELL"
+
+            reason = (
+                "Director sold shares "
+                "off-market (block trade)."
             )
 
         elif transaction == "BONUS_ISSUE":
@@ -112,6 +134,8 @@ class InsiderSignalGenerator:
             direct_interest_before=dealing.direct_interest_before,
 
             direct_interest_after=dealing.direct_interest_after,
+
+            trans_seq=dealing.trans_seq,
             
         )
 
@@ -127,3 +151,4 @@ class InsiderSignalGenerator:
             return 75.0
 
         return 98.0
+

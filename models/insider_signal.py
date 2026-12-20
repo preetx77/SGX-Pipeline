@@ -37,6 +37,8 @@ class InsiderSignal:
 
     direct_interest_after: int | None = None
 
+    trans_seq: str | None = None  # Transaction sequence for deduplication key
+
     decision: str = "IGNORE"
 
     market_impact: str = "Neutral"

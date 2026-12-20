@@ -51,3 +51,5 @@ class DirectorDealing:
     deemed_interest_after: int | None = None
 
     extraction_source: str | None = None  # "xfa" or "text"
+
+    trans_seq: str | None = None  # Transaction sequence (A, B, C, etc.) from XFA

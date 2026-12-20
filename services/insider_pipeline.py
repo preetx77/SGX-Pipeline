@@ -30,11 +30,11 @@ class InsiderPipeline:
 
     def process(self, announcement, documents):
         """
-        Process insider dealing announcement.
+        Process insider dealing announcement with multi-transaction support.
         
         Returns:
-            True if successfully processed (notification sent if available)
-            False otherwise (no documents, extraction failed, not actionable, etc.)
+            True if successfully processed (at least one signal generated/stored)
+            False otherwise (no documents, extraction failed, all not actionable, etc.)
         """
 
         if not documents:
@@ -45,49 +45,121 @@ class InsiderPipeline:
         logging.info(f"Processing director dealing document: {document.filename}")
 
         try:
-            dealing = self.extractor.extract(announcement, document)
+            # Extract ALL transactions (not just first)
+            dealings = self.extractor.extract_all(announcement, document)
         except Exception as e:
-            logging.error(f"Failed to extract dealing from {document.filename}: {e}")
+            logging.error(f"Failed to extract dealings from {document.filename}: {e}")
             return False
         
-        logging.info(f"Director dealing extracted: {dealing.director_name if dealing else 'None'}")
-
-        try:
-            signal = self.generator.generate(dealing)
-        except Exception as e:
-            logging.error(f"Failed to generate signal: {e}")
+        if not dealings:
+            logging.warning(f"No dealings extracted from {document.filename}")
             return False
+        
+        logging.info(f"Extracted {len(dealings)} dealing(s)")
 
-        logging.info(f"Signal generated: {signal.signal}, Type: {signal.signal_type}")
-
-        # Check if signal already exists (prevent duplicates)
-        if self.repository.exists(signal.announcement_id):
-            logging.warning(
-                f"Signal already exists for announcement {signal.announcement_id}, skipping"
-            )
-            return False
-
-        try:
-            self.repository.insert(signal)
-            logging.info(f"Signal stored: {signal.announcement_id}")
-        except Exception as e:
-            logging.error(f"Failed to store signal: {e}")
-            return False
-
-        # Only notify if signal is actionable and notifier is available
-        if signal.signal:
-            if self.notifier:
+        # Process each dealing
+        signals = []
+        for dealing in dealings:
+            try:
+                signal = self.generator.generate(dealing)
+                logging.info(f"Signal generated: {signal.signal}, Type: {signal.signal_type}")
+                
+                # Check if signal already exists (prevent duplicates using announcement_id + trans_seq)
+                if self.repository.exists_by_key(signal.announcement_id, signal.trans_seq):
+                    logging.warning(f"Signal already exists for {signal.announcement_id}:{signal.trans_seq}, skipping")
+                    continue
+                
                 try:
-                    logging.info(f"Sending Telegram notification for {announcement.announcement_id}")
-                    self.notifier.notify(signal)
-                    logging.info(f"Notification sent successfully")
-                    return True
+                    self.repository.insert(signal)
+                    logging.info(f"Signal stored: {signal.announcement_id}:{signal.trans_seq}")
+                    
+                    # Only add to notification list if signal is actionable
+                    if signal.signal:
+                        signals.append(signal)
                 except Exception as e:
-                    logging.error(f"Failed to send Telegram notification: {e}")
-                    return False
-            else:
-                logging.debug(f"Signal actionable but Telegram not available (skipping notification)")
-                return True
-        else:
-            logging.debug(f"Signal not actionable, skipping notification")
+                    logging.error(f"Failed to store signal: {e}")
+                    continue
+                    
+            except Exception as e:
+                logging.error(f"Failed to generate signal for dealing: {e}")
+                continue
+
+        if not signals:
+            logging.debug("No actionable signals generated")
             return False
+        
+        # Aggregate and notify
+        return self._aggregate_and_notify(signals, announcement)
+    
+    def _aggregate_and_notify(self, signals, announcement):
+        """
+        Aggregate signals from one filing into a single notification.
+        
+        Groups all signals from one announcement and calculates:
+        - Net total shares (sum of all transactions)
+        - Average price (weighted by shares)
+        - Overall direction (BULLISH if majority buys, BEARISH if majority sells)
+        
+        Returns:
+            True if notification sent, False otherwise
+        """
+        if not signals:
+            return False
+        
+        # Calculate aggregates
+        total_shares = 0
+        total_value = 0.0
+        buy_count = 0
+        sell_count = 0
+        
+        for signal in signals:
+            if signal.shares:
+                total_shares += signal.shares
+            if signal.value:
+                total_value += signal.value
+            
+            if signal.direction == "BULLISH":
+                buy_count += 1
+            elif signal.direction == "BEARISH":
+                sell_count += 1
+        
+        # Determine overall direction
+        overall_direction = "BULLISH" if buy_count >= sell_count else "BEARISH" if sell_count > buy_count else "NEUTRAL"
+        
+        # Calculate average price
+        avg_price = total_value / total_shares if total_shares > 0 else 0.0
+        
+        # Build notification message
+        signal_count = len(signals)
+        message = (
+            f"Multiple insider transactions detected:\n"
+            f"Announcement: {announcement.announcement_id}\n"
+            f"Company: {announcement.company_name}\n"
+            f"Stock: {announcement.stock_code}\n"
+            f"Transactions: {signal_count}\n"
+            f"Total shares: {total_shares:,}\n"
+            f"Avg price: SGD {avg_price:.2f}\n"
+            f"Direction: {overall_direction}\n"
+        )
+        
+        logging.info(f"Aggregated notification: {signal_count} transactions, {total_shares:,} shares, avg SGD {avg_price:.2f}")
+        
+        if self.notifier:
+            try:
+                # Create a summary signal for notification
+                summary_signal = signals[0]  # Use first signal as template
+                summary_signal.shares = total_shares
+                summary_signal.price = avg_price
+                summary_signal.value = total_value
+                summary_signal.direction = overall_direction
+                summary_signal.reason = message
+                
+                self.notifier.notify(summary_signal)
+                logging.info(f"Aggregated notification sent for {announcement.announcement_id}")
+                return True
+            except Exception as e:
+                logging.error(f"Failed to send aggregated notification: {e}")
+                return False
+        else:
+            logging.debug(f"Signals actionable but Telegram not available (skipping notification)")
+            return True

@@ -17,6 +17,8 @@ class TestExtractionIntegration:
         1. XFAExtractor.extract_from_pdf reads PDF XFA data
         2. DirectorDealingsExtractor._extract_from_xfa processes transactions
         3. InsiderSignalGenerator.generate creates signal
+        
+        Note: form1_buy.pdf has circumstances_code=2 (OFF-MARKET), not code=1 (MARKET)
         """
         # Setup
         ann = NS(announcement_id='t1', company_name='WONG FONG', stock_code='W03')
@@ -28,7 +30,7 @@ class TestExtractionIntegration:
         
         # Verify DirectorDealing fields
         assert dealing.director_name == 'LIEW AH KUIE', f"Expected 'LIEW AH KUIE', got {dealing.director_name}"
-        assert dealing.transaction_type == 'MARKET_PURCHASE', f"Expected 'MARKET_PURCHASE', got {dealing.transaction_type}"
+        assert dealing.transaction_type == 'OFF_MARKET_PURCHASE', f"Expected 'OFF_MARKET_PURCHASE', got {dealing.transaction_type}"
         assert dealing.shares == 4380000, f"Expected 4380000 shares, got {dealing.shares}"
         assert dealing.dealing_date == '2023-05-31', f"Expected '2023-05-31', got {dealing.dealing_date}"
         assert dealing.direct_interest_before == 158280000, f"Expected 158280000, got {dealing.direct_interest_before}"
@@ -38,7 +40,7 @@ class TestExtractionIntegration:
         generator = InsiderSignalGenerator()
         signal = generator.generate(dealing)
         
-        # Verify Signal fields
+        # Verify Signal fields (OFF_MARKET_PURCHASE should generate signal=True)
         assert signal.signal is True, f"Expected signal=True, got {signal.signal}"
         assert signal.signal_type == 'INSIDER_BUY', f"Expected 'INSIDER_BUY', got {signal.signal_type}"
         assert signal.direction == 'BULLISH', f"Expected 'BULLISH', got {signal.direction}"

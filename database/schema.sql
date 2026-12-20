@@ -126,7 +126,9 @@ CREATE TABLE IF NOT EXISTS insider_signals (
 
     signal_id INTEGER PRIMARY KEY AUTOINCREMENT,
 
-    announcement_id TEXT NOT NULL UNIQUE,
+    announcement_id TEXT NOT NULL,
+
+    trans_seq TEXT,
 
     company_name TEXT,
 
@@ -159,6 +161,8 @@ CREATE TABLE IF NOT EXISTS insider_signals (
     direct_interest_after INTEGER,
 
     created_at TEXT,
+
+    UNIQUE(announcement_id, trans_seq),
 
     FOREIGN KEY (announcement_id)
         REFERENCES announcements(announcement_id)

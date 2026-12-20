@@ -153,43 +153,98 @@ class DirectorDealingsExtractor:
             dealing_date=trans.date,
             direct_interest_before=trans.holdings_before,
             direct_interest_after=trans.holdings_after,
-            extraction_source=extraction_source
+            extraction_source=extraction_source,
+            trans_seq=trans.trans_seq
         )
     
     def _map_xfa_direction_to_transaction_type(self, direction, shares, consideration, circumstances_code):
-        """Map XFA direction (BUY/SELL/NONE) to transaction_type.
+        """Map XFA circumstances code and direction to transaction_type.
         
-        Rule 1: If no holdings change (direction=NONE), return UNKNOWN
-        Rule 2: If direction=BUY/SELL, trust it and map to transaction type
-        Rule 3: Use circumstances code only to determine market vs off-market
-        Rule 4: If unsure, return UNKNOWN (never guess)
+        Uses REAL circumstances table from Form 1/3 XFA templates:
+          1 = Market acquisition
+          2 = Off-market (married deals)
+          3,5 = Physical settlement, Placement -> UNKNOWN (not actionable)
+          4 = Rights issue
+          6, 12 = Exercise of options -> OPTION_EXERCISE
+          8 = Market disposal
+          9 = Off-market disposal
+          10, 11 = Employee awards -> SHARE_AWARD (not actionable)
+          13, 14, 15 = Take-over, corporate action, others -> UNKNOWN (not actionable)
+          
+        Rules:
+        1. If direction=NONE (no holdings change), always return UNKNOWN
+        2. Check direction matches code (code 1 must have increase, code 8 must have decrease)
+        3. Map using the table above
+        4. Direction/code mismatches -> UNKNOWN
+        5. Non-actionable codes -> UNKNOWN (never create signals)
         """
         
         # Rule 1: No holdings change
         if direction == "NONE":
             return "UNKNOWN"
         
-        # Determine market vs off-market from circumstances code
-        is_market = True  # Default
-        if circumstances_code:
-            try:
-                code_int = int(circumstances_code)
-                if code_int in (3, 4):  # Off-market codes
-                    is_market = False
-                elif code_int >= 10:    # Corporate actions - check if direction says otherwise
-                    # Code 15 on form3_disposal has direction SELL with real holdings change
-                    # Trust the direction if it's supported by holdings/shares
-                    if direction not in ("BUY", "SELL"):
-                        return "UNKNOWN"
-            except (ValueError, TypeError):
-                pass
+        if not circumstances_code:
+            return "UNKNOWN"
         
-        # Rule 2: Map direction to transaction type
-        if direction == "BUY":
-            return "MARKET_PURCHASE" if is_market else "OFF_MARKET_PURCHASE"
-        elif direction == "SELL":
-            return "MARKET_SELL" if is_market else "OFF_MARKET_SELL"
+        try:
+            code = int(circumstances_code)
+        except (ValueError, TypeError):
+            return "UNKNOWN"
+        
+        # Rule 2 & 3: Map code to transaction type, checking direction consistency
+        
+        # Market transactions
+        if code == 1:
+            # Code 1: Market acquisition
+            if direction == "BUY":
+                return "MARKET_PURCHASE"
+            else:
+                # Direction/code mismatch
+                return "UNKNOWN"
+        
+        elif code == 8:
+            # Code 8: Market disposal
+            if direction == "SELL":
+                return "MARKET_SELL"
+            else:
+                # Direction/code mismatch
+                return "UNKNOWN"
+        
+        # Off-market transactions
+        elif code == 2:
+            # Code 2: Off-market (married deals)
+            if direction == "BUY":
+                return "OFF_MARKET_PURCHASE"
+            else:
+                return "UNKNOWN"
+        
+        elif code == 9:
+            # Code 9: Off-market disposal
+            if direction == "SELL":
+                return "OFF_MARKET_SELL"
+            else:
+                return "UNKNOWN"
+        
+        # Employee options/awards
+        elif code == 6 or code == 12:
+            # Code 6, 12: Exercise of options
+            return "OPTION_EXERCISE"
+        
+        elif code == 10 or code == 11:
+            # Code 10, 11: Employee share awards (non-actionable)
+            return "SHARE_AWARD"
+        
+        elif code == 4:
+            # Code 4: Rights issue
+            return "RIGHTS_ISSUE"
+        
+        # Non-actionable codes
+        elif code in (3, 5, 13, 14, 15):
+            # Physical settlement, Placement, Take-over, Corporate action, Others
+            return "UNKNOWN"
+        
         else:
+            # Unknown code
             return "UNKNOWN"
     
     def _extract_from_text(self, announcement, text, extraction_source):
