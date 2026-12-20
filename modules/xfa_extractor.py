@@ -1,169 +1,356 @@
 #!/usr/bin/env python3
 """
-XFA Form Extractor Module - REFACTORED
-Extracts director transaction data from Adobe-wrapped XFA Form 1/3 PDFs.
-Provides structured field extraction with XFA-first approach.
+XFA Form Extractor - REAL STRUCTURE IMPLEMENTATION
+Extracts from verified SGX Form 1/3 XFA datasets.
 """
 
-import os
+import logging
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from pypdf import PdfReader
-from typing import Dict, List, Optional
-import logging
+from typing import Dict, List, Optional, Tuple
+from dataclasses import dataclass
+
+
+@dataclass
+class XFATransaction:
+    """Represents one transaction from XFA."""
+    trans_seq: Optional[str] = None
+    date: Optional[str] = None
+    num_shares: Optional[int] = None
+    amt_consideration: Optional[float] = None
+    price_per_share: Optional[float] = None
+    direction: Optional[str] = None  # BUY, SELL, or NONE
+    security_type: Optional[str] = None  # ord, opt, etc
+    holdings_before: Optional[int] = None
+    holdings_after: Optional[int] = None
+    circumstances_code: Optional[str] = None
 
 
 class XFAExtractor:
-    """Extract structured data from XFA PDF forms - XFA First"""
-    
-    # Possible field names discovered in SGX PDFs (see docs/xfa_field_map.md)
-    DIRECTOR_NAME_FIELDS = ['nameDirector', 'directorName', 'name']
-    SHAREHOLDER_NAME_FIELDS = ['nameShareholder', 'shareholderName', 'nameIndividual']
-    DATE_FIELDS = ['dateTransaction', 'dateNotification', 'date']
-    TRANSACTION_TYPE_FIELDS = ['acquisitionOrDisposal', 'transactionType', 'type']
-    SHARES_FIELDS = ['numberSharesAcquired', 'numberSharesDisposed', 'numberShares', 'shares']
-    PRICE_FIELDS = ['pricePerShare', 'price', 'unitPrice']
-    MARKET_TYPE_FIELDS = ['marketType', 'onMarket', 'marketTypeOnMarket']
-    HOLDINGS_BEFORE_FIELDS = ['holdingsNumberOfShares', 'numberSharesBefore', 'holdingsBefore']
-    HOLDINGS_AFTER_FIELDS = ['afterNumberOfShares', 'numberSharesAfter', 'holdingsAfter']
+    """Extract structured data from XFA Form 1/3 PDFs."""
     
     @staticmethod
-    def extract_xfa_datasets(pdf_path: str) -> Optional[Dict]:
-        """
-        Extract XFA datasets from PDF.
-        Returns raw XFA field data or None if no XFA found.
-        """
+    def extract_xfa_datasets(pdf_path: str) -> Optional[str]:
+        """Extract XFA datasets XML from PDF."""
         try:
             reader = PdfReader(pdf_path)
             
-            # Try pypdf's built-in xfa property first
-            if hasattr(reader, 'xfa') and reader.xfa:
-                if 'datasets' in reader.xfa:
-                    datasets = reader.xfa['datasets']
-                    if isinstance(datasets, bytes):
-                        return datasets.decode('utf-8', errors='ignore')
-                    return str(datasets)
-            
-            # Fallback: check for XFA in AcroForm
-            if "/AcroForm" not in reader.trailer.get("/Root", {}):
+            if not hasattr(reader, 'xfa') or not reader.xfa:
                 return None
             
-            acro = reader.trailer["/Root"]["/AcroForm"]
-            if "/XFA" not in acro:
+            if 'datasets' not in reader.xfa:
                 return None
             
-            xfa = acro["/XFA"]
-            for i in range(0, len(xfa), 2):
-                if i+1 < len(xfa):
-                    stream = xfa[i+1]
-                    if hasattr(stream, 'get_data'):
-                        data = stream.get_data()
-                        try:
-                            return data.decode('utf-8', errors='ignore')
-                        except:
-                            return data.decode('latin-1', errors='ignore')
+            datasets = reader.xfa['datasets']
             
-            return None
+            if isinstance(datasets, bytes):
+                return datasets.decode('utf-8', errors='ignore')
+            
+            return str(datasets)
         
         except Exception as e:
-            logging.debug(f"Error extracting XFA from {pdf_path}: {e}")
+            logging.debug(f"Error extracting XFA datasets: {e}")
             return None
     
     @staticmethod
-    def parse_xfa_xml(xfa_text: str) -> Dict[str, str]:
-        """
-        Parse XFA XML and extract all field values.
-        Returns dict of {field_name: field_value}
-        """
-        fields = {}
+    def parse_xfa_xml(xfa_text: str) -> Optional[ET.Element]:
+        """Parse XFA XML, return root element."""
         try:
             root = ET.fromstring(xfa_text)
-            
-            # Extract all leaf element text values
-            for elem in root.iter():
-                tag = elem.tag.split('}')[-1] if '}' in elem.tag else elem.tag
-                text = (elem.text or '').strip()
-                
-                if text and len(text) < 500:  # Skip very long values
-                    # Store by tag name for lookup
-                    if tag not in fields:
-                        fields[tag] = text
-        
+            return root
         except ET.ParseError as e:
-            logging.debug(f"Could not parse XFA XML: {e}")
-        
-        return fields
+            logging.debug(f"XFA XML parse error: {e}")
+            return None
     
     @staticmethod
-    def extract_field(fields: Dict, field_names: List[str]) -> Optional[str]:
-        """
-        Try to extract a field value using multiple possible field names.
-        Returns first found value or None.
-        """
-        for name in field_names:
-            if name in fields and fields[name]:
-                return fields[name]
-        return None
+    def extract_text(elem) -> Optional[str]:
+        """Extract and strip text from XML element."""
+        if elem is None or elem.text is None:
+            return None
+        text = elem.text.strip()
+        return text if text else None
     
     @staticmethod
-    def extract_from_pdf(pdf_path: str) -> Optional[Dict]:
-        """
-        Extract structured XFA data from a PDF file.
-        Returns dict with extracted fields or None if no XFA.
-        """
-        # First, try to extract XFA datasets
-        xfa_text = XFAExtractor.extract_xfa_datasets(pdf_path)
-        if not xfa_text:
+    def find_elem(parent, path: str):
+        """Find element by path, handling namespaces."""
+        if parent is None:
             return None
         
-        # Parse XML
-        fields = XFAExtractor.parse_xfa_xml(xfa_text)
-        if not fields:
+        # Try with namespace
+        try:
+            for part in path.split('/'):
+                if not part:
+                    continue
+                # Try with namespace
+                parent = parent.find(f"{{http://www.xfa.org/schema/xfa-data/1.0/}}{part}")
+                if parent is None:
+                    return None
+            return parent
+        except:
+            # Fallback: try without namespace
+            for part in path.split('/'):
+                if not part:
+                    continue
+                parent = parent.find(part)
+                if parent is None:
+                    return None
+            return parent
+    
+    @staticmethod
+    def parse_shares(value: Optional[str]) -> Optional[int]:
+        """Parse shares: '4,380,000' or 'N.A.' -> int or None."""
+        if not value or value.strip().upper() == 'N.A.':
+            return None
+        try:
+            return int(value.replace(',', ''))
+        except:
+            return None
+    
+    @staticmethod
+    def parse_consideration(value: Optional[str]) -> Optional[float]:
+        """Parse consideration: '$569,400.00' or 'N.A.' -> float or None."""
+        if not value or value.strip().upper() == 'N.A.':
+            return None
+        try:
+            # Strip $, commas, spaces
+            clean = value.replace('$', '').replace(',', '').strip()
+            return float(clean)
+        except:
+            return None
+    
+    @staticmethod
+    def calculate_direction(before: Optional[int], after: Optional[int]) -> Optional[str]:
+        """Calculate transaction direction from holdings change.
+        
+        Returns: BUY if after > before, SELL if after < before, NONE if equal, None if data missing.
+        """
+        if before is None or after is None:
             return None
         
-        # Extract specific fields
+        change = after - before
+        
+        if change > 0:
+            return "BUY"
+        elif change < 0:
+            return "SELL"
+        else:
+            return "NONE"
+    
+    @staticmethod
+    def extract_form1(root: ET.Element) -> Dict:
+        """Extract Form 1 director dealings data."""
         result = {
-            'filename': os.path.basename(pdf_path),
-            'filepath': pdf_path,
-            'has_xfa': True,
-            'extraction_source': 'xfa',
+            'form_type': 'Form 1',
+            'director_name': None,
+            'issuer_name': None,
+            'notification_date': None,
+            'transactions': [],
+            'extraction_source': 'xfa'
         }
         
-        # Director/Shareholder name
-        director = XFAExtractor.extract_field(fields, XFAExtractor.DIRECTOR_NAME_FIELDS)
-        shareholder = XFAExtractor.extract_field(fields, XFAExtractor.SHAREHOLDER_NAME_FIELDS)
+        # Navigate to Form1
+        form1 = root.find('.//Form1')
+        if form1 is None:
+            return result
         
-        result['director_name'] = director
-        result['shareholder_name'] = shareholder
-        result['form_type'] = 'Form 3' if shareholder else 'Form 1'
+        # Extract director info
+        part1 = form1.find('Part1')
+        if part1 is not None:
+            # Director name
+            dir_elem = part1.find('nameDirector')
+            result['director_name'] = XFAExtractor.extract_text(dir_elem)
+            
+            # Issuer name
+            issuer = part1.find('listedIssuer/name')
+            result['issuer_name'] = XFAExtractor.extract_text(issuer)
+            
+            # Notification date
+            date_elem = part1.find('listedIssuer/dateNotification')
+            result['notification_date'] = XFAExtractor.extract_text(date_elem)
         
-        # Transaction details
-        result['date'] = XFAExtractor.extract_field(fields, XFAExtractor.DATE_FIELDS)
-        result['transaction_type'] = XFAExtractor.extract_field(fields, XFAExtractor.TRANSACTION_TYPE_FIELDS)
-        result['shares'] = XFAExtractor.extract_field(fields, XFAExtractor.SHARES_FIELDS)
-        result['price'] = XFAExtractor.extract_field(fields, XFAExtractor.PRICE_FIELDS)
-        result['market_type'] = XFAExtractor.extract_field(fields, XFAExtractor.MARKET_TYPE_FIELDS)
-        
-        # Holdings
-        result['holdings_before'] = XFAExtractor.extract_field(fields, XFAExtractor.HOLDINGS_BEFORE_FIELDS)
-        result['holdings_after'] = XFAExtractor.extract_field(fields, XFAExtractor.HOLDINGS_AFTER_FIELDS)
+        # Extract transactions
+        part3 = form1.find('Part3')
+        if part3 is not None:
+            transactions = part3.findall('Transaction')
+            for trans_elem in transactions:
+                trans = XFAExtractor._extract_transaction_form1(trans_elem)
+                if trans:
+                    result['transactions'].append(trans)
         
         return result
     
     @staticmethod
-    def extract_batch(directory: str, pattern: str = '*Form*.pdf') -> List[Dict]:
-        """Extract XFA data from all matching PDFs"""
-        results = []
-        pdf_files = list(Path(directory).rglob(pattern))
+    def _extract_transaction_form1(trans_elem) -> Optional[XFATransaction]:
+        """Extract one Form 1 transaction."""
+        trans = XFATransaction()
         
-        logging.info(f"Extracting XFA from {len(pdf_files)} files")
+        # Basic fields
+        trans_seq = trans_elem.find('transSeq')
+        trans.trans_seq = XFAExtractor.extract_text(trans_seq)
         
-        for i, pdf_file in enumerate(pdf_files, 1):
-            result = XFAExtractor.extract_from_pdf(str(pdf_file))
-            if result:
-                results.append(result)
-                if i % 10 == 0:
-                    logging.info(f"  Processed {i} files, extracted {len(results)} records")
+        date_elem = trans_elem.find('dateAquisition')  # Note: XFA has typo "Aquisition"
+        trans.date = XFAExtractor.extract_text(date_elem)
         
-        return results
+        shares_elem = trans_elem.find('numShares')
+        trans.num_shares = XFAExtractor.parse_shares(XFAExtractor.extract_text(shares_elem))
+        
+        cons_elem = trans_elem.find('amtConsideration')
+        trans.amt_consideration = XFAExtractor.parse_consideration(XFAExtractor.extract_text(cons_elem))
+        
+        # Calculate price
+        if trans.num_shares and trans.amt_consideration:
+            if trans.num_shares > 0:
+                trans.price_per_share = trans.amt_consideration / trans.num_shares
+        
+        # Circumstances code (transaction type)
+        circ_elem = trans_elem.find('circumstances/selection')
+        trans.circumstances_code = XFAExtractor.extract_text(circ_elem)
+        
+        # Determine security type (which T1Ord, T2Othx, etc. has data)
+        for security_path, security_code in [('T1Ord', 'ord'), ('T2Othx', 'othx'), ('T3Opt', 'opt')]:
+            holdings_elem = trans_elem.find(security_path)
+            if holdings_elem is not None:
+                before_elem = holdings_elem.find('before/num/tot')
+                after_elem = holdings_elem.find('after/num/tot')
+                
+                before_text = XFAExtractor.extract_text(before_elem)
+                after_text = XFAExtractor.extract_text(after_elem)
+                
+                if before_text or after_text:
+                    trans.security_type = security_code
+                    
+                    try:
+                        trans.holdings_before = int(before_text) if before_text else None
+                    except:
+                        trans.holdings_before = None
+                    
+                    try:
+                        trans.holdings_after = int(after_text) if after_text else None
+                    except:
+                        trans.holdings_after = None
+                    
+                    # Calculate direction
+                    trans.direction = XFAExtractor.calculate_direction(trans.holdings_before, trans.holdings_after)
+                    break
+        
+        return trans if trans.date else None
+    
+    @staticmethod
+    def extract_form3(root: ET.Element) -> Dict:
+        """Extract Form 3 substantial shareholder dealings data."""
+        result = {
+            'form_type': 'Form 3',
+            'shareholder_name': None,
+            'issuer_name': None,
+            'notification_date': None,
+            'transactions': [],
+            'extraction_source': 'xfa'
+        }
+        
+        # Navigate to Form3
+        form3 = root.find('.//Form3')
+        if form3 is None:
+            return result
+        
+        # Extract Part1 info
+        part1 = form3.find('Part1')
+        if part1 is not None:
+            issuer = part1.find('listedIssuer/name')
+            result['issuer_name'] = XFAExtractor.extract_text(issuer)
+            
+            date_elem = part1.find('listedIssuer/dateNotification')
+            result['notification_date'] = XFAExtractor.extract_text(date_elem)
+        
+        # Extract transactions from Part2
+        part2 = form3.find('Part2')
+        if part2 is not None:
+            # Shareholder name
+            sh_elem = part2.find('nameSubstantialShareholder')
+            result['shareholder_name'] = XFAExtractor.extract_text(sh_elem)
+            
+            # Transactions
+            transactions = part2.findall('Transaction')
+            for trans_elem in transactions:
+                trans = XFAExtractor._extract_transaction_form3(trans_elem)
+                if trans:
+                    result['transactions'].append(trans)
+        
+        return result
+    
+    @staticmethod
+    def _extract_transaction_form3(trans_elem) -> Optional[XFATransaction]:
+        """Extract one Form 3 transaction."""
+        trans = XFATransaction()
+        
+        # Basic fields (same as Form 1)
+        trans_seq = trans_elem.find('transSeq')
+        trans.trans_seq = XFAExtractor.extract_text(trans_seq)
+        
+        date_elem = trans_elem.find('dateAquisition')
+        trans.date = XFAExtractor.extract_text(date_elem)
+        
+        shares_elem = trans_elem.find('numShares')
+        trans.num_shares = XFAExtractor.parse_shares(XFAExtractor.extract_text(shares_elem))
+        
+        cons_elem = trans_elem.find('amtConsideration')
+        trans.amt_consideration = XFAExtractor.parse_consideration(XFAExtractor.extract_text(cons_elem))
+        
+        # Calculate price
+        if trans.num_shares and trans.amt_consideration:
+            if trans.num_shares > 0:
+                trans.price_per_share = trans.amt_consideration / trans.num_shares
+        
+        # Circumstances code
+        circ_elem = trans_elem.find('circumstances/selection')
+        trans.circumstances_code = XFAExtractor.extract_text(circ_elem)
+        
+        # Holdings (T1Ord for Form 3)
+        holdings_elem = trans_elem.find('T1Ord')
+        if holdings_elem is not None:
+            before_elem = holdings_elem.find('before/num/tot')
+            after_elem = holdings_elem.find('after/num/tot')
+            
+            before_text = XFAExtractor.extract_text(before_elem)
+            after_text = XFAExtractor.extract_text(after_elem)
+            
+            trans.security_type = 'ord'
+            
+            try:
+                trans.holdings_before = int(before_text) if before_text else None
+            except:
+                trans.holdings_before = None
+            
+            try:
+                trans.holdings_after = int(after_text) if after_text else None
+            except:
+                trans.holdings_after = None
+            
+            # Calculate direction
+            trans.direction = XFAExtractor.calculate_direction(trans.holdings_before, trans.holdings_after)
+        
+        return trans if trans.date else None
+    
+    @staticmethod
+    def extract_from_pdf(pdf_path: str) -> Optional[Dict]:
+        """Extract all data from PDF."""
+        xfa_text = XFAExtractor.extract_xfa_datasets(pdf_path)
+        if not xfa_text:
+            return None
+        
+        root = XFAExtractor.parse_xfa_xml(xfa_text)
+        if not root:
+            return None
+        
+        # Try Form 1 first
+        form1 = XFAExtractor.extract_form1(root)
+        if form1 and (form1.get('director_name') or form1.get('transactions')):
+            return form1
+        
+        # Try Form 3
+        form3 = XFAExtractor.extract_form3(root)
+        if form3 and (form3.get('shareholder_name') or form3.get('transactions')):
+            return form3
+        
+        return None
 

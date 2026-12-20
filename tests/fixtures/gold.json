@@ -1,61 +1,72 @@
 {
   "fixtures": [
     {
+      "filename": "20250828 - AAL_Form 1_NYM.pdf_1797770268.pdf",
+      "form_type": "Form 1",
+      "director_name": "Ng Yan Meng",
+      "issuer_name": "Audience Analytics Limited",
+      "notification_date": "2025-08-26",
+      "transaction_date": "2025-08-26",
+      "direction": "BUY",
+      "shares": null,
+      "price_per_share": null,
+      "holdings_before": 192187000,
+      "holdings_after": 192190800,
+      "circumstances_code": "1"
+    },
+    {
+      "filename": "20250903 - AAL_Form 1_NYM.pdf_1797770269.pdf",
+      "form_type": "Form 1",
+      "director_name": "Ng Yan Meng",
+      "issuer_name": "Audience Analytics Limited",
+      "notification_date": "2025-08-29",
+      "transaction_date": "2025-08-29",
+      "direction": "BUY",
+      "shares": null,
+      "price_per_share": null,
+      "holdings_before": 192368100,
+      "holdings_after": 192398700,
+      "circumstances_code": "1"
+    },
+    {
       "filename": "form1_buy.pdf",
       "form_type": "Form 1",
-      "director_name": "James Liew",
-      "transaction_type": "BUY",
-      "transaction_date": "verify",
-      "shares": "verify",
-      "price_per_share": "verify",
-      "consideration": "verify",
-      "market_type": "ON_MARKET",
-      "holdings_before": "verify",
-      "holdings_after": "verify",
-      "notes": "Mark critical fields with 'verify': true if manual inspection needed"
+      "director_name": "LIEW AH KUIE",
+      "issuer_name": "WONG FONG INDUSTRIES LIMITED",
+      "notification_date": "2023-05-31",
+      "transaction_date": "2023-05-31",
+      "direction": "BUY",
+      "shares": 4380000,
+      "price_per_share": 0.13,
+      "holdings_before": 158280000,
+      "holdings_after": 162660000,
+      "circumstances_code": "2"
     },
     {
       "filename": "form1_chan.pdf",
       "form_type": "Form 1",
-      "director_name": "Chan Wan Siew",
-      "transaction_type": "verify",
-      "transaction_date": "verify",
-      "shares": "verify",
-      "price_per_share": "verify",
-      "consideration": "verify",
-      "market_type": "verify",
-      "holdings_before": "verify",
-      "holdings_after": "verify"
+      "director_name": "CHAN WAN SIEW",
+      "issuer_name": "AUDIENCE ANALYTICS LIMITED",
+      "notification_date": "2023-05-10",
+      "transaction_date": "2023-05-10",
+      "direction": "BUY",
+      "shares": null,
+      "price_per_share": null,
+      "holdings_before": 0,
+      "holdings_after": 100000,
+      "circumstances_code": "1"
     },
     {
       "filename": "form3_bain.pdf",
-      "form_type": "Form 3",
-      "shareholder_name": "Bain Equity Sdn. Bhd.",
-      "transaction_type": "verify",
-      "transaction_date": "verify",
-      "shares": "verify",
-      "market_type": "verify"
+      "status": "NO_XFA_DATA",
+      "note": "File exists but contains no XFA datasets"
     },
     {
       "filename": "form3_disposal.pdf",
-      "form_type": "Form 3",
-      "shareholder_name": "verify",
-      "transaction_type": "SELL",
-      "transaction_date": "verify",
-      "shares": "verify",
-      "market_type": "verify"
+      "status": "NO_XFA_DATA",
+      "note": "File exists but contains no XFA datasets"
     }
   ],
-  "xfa_field_names": {
-    "director_name_tags": ["nameDirector", "directorName", "name", "verify"],
-    "shareholder_name_tags": ["nameShareholder", "shareholderName", "verify"],
-    "transaction_date_tags": ["dateTransaction", "transactionDate", "date", "verify"],
-    "transaction_type_tags": ["acquisitionOrDisposal", "transactionType", "verify"],
-    "shares_tags": ["numberSharesAcquired", "numberSharesDisposed", "numberShares", "verify"],
-    "price_tags": ["pricePerShare", "price", "consideration", "verify"],
-    "market_type_tags": ["marketType", "onMarket", "offMarket", "verify"],
-    "holdings_before_tags": ["holdingsBefore", "numberSharesBefore", "verify"],
-    "holdings_after_tags": ["holdingsAfter", "numberSharesAfter", "verify"]
-  },
-  "note": "TODO: Fill in actual values by manually inspecting each PDF's extracted text. Any field marked 'verify': true indicates uncertainty and needs manual confirmation."
+  "extraction_note": "Real values extracted from PDF XFA datasets using verified field paths",
+  "direction_calculation": "BUY if (holdings_after - holdings_before) > 0, SELL if < 0, NONE if 0"
 }

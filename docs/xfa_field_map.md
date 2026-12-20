@@ -1,89 +1,109 @@
-# XFA Field Mapping for SGX Director Dealings Forms
+# XFA Field Mapping - Real SGX Form 1/3 Structure
 
-## Overview
-This document maps the actual XFA field names found in SGX Form 1 (Director Dealings) and Form 3 (Substantial Shareholder Dealings) PDFs to our extraction model.
+## Verified XFA Structure (from actual PDFs)
 
-## Form 1 (Director Dealings) - XFA Fields
+### Form 1 (Director Dealings)
 
-### Person Information
-- **Director Name**: XML tags to discover: `name`, `directorName`, `nameOfDirector`
-  - Status: PENDING DISCOVERY from real PDFs
+**Root path**: `/datasets/data/SFA289/Form1/`
 
-### Transaction Details
-- **Transaction Type** (Acquisition vs Disposal): 
-  - XML tags: `acquisitionOrDisposal`, `transactionType`
-  - Values: "Acquisition" (BUY) | "Disposal" (SELL)
-  - Status: PENDING DISCOVERY
+**Director Information**:
+- Director name: `Part1/nameDirector`
+- Listed issuer: `Part1/listedIssuer/name`
+- Notification date: `Part1/listedIssuer/dateNotification`
 
-- **Transaction Date**:
-  - XML tags: `dateTransaction`, `date`, `transactionDate`
-  - Format: YYYY-MM-DD (verify from actual PDFs)
-  - Status: PENDING DISCOVERY
+**Transactions** (multiple possible):
+- Path: `Part3/Transaction[@transSeq="A"]` (also B, C, etc. for multiple transactions)
+- Each transaction contains:
+  - `dateAquisition` - Date (typo in XFA: "Aquisition" not "Acquisition")
+  - `numShares` - Number of shares (format: "4,380,000" or "N.A.")
+  - `amtConsideration` - Amount (format: "$569,400.00" or "N.A.")
+  - `circumstances/selection` - Numeric code for transaction type
+  - `typeSecurity/ord|opt|othx|...` - Security type (1 = applies)
+    - `ord` = ordinary shares
+    - `opt` = options
+    - `othx` = other securities
 
-### Shares Information
-- **Number of Shares**:
-  - For acquisitions: `numberSharesAcquired`
-  - For disposals: `numberSharesDisposed`
-  - Generic: `numberShares`
-  - Status: PENDING DISCOVERY
+**Holdings** (per security type):
+- Path: `T1Ord/before|after/num/di|de|tot` (and T2Othx, T3Opt, etc.)
+- `before/num/tot` - Total holdings before (all holdings)
+- `after/num/tot` - Total holdings after (all holdings)
+- `di` - Direct interests
+- `de` - Deemed interests
 
-### Price Information
-- **Price Per Share**:
-  - XML tags: `pricePerShare`, `price`
-  - Status: PENDING DISCOVERY
+### Form 3 (Substantial Shareholder Dealings)
 
-- **Consideration**:
-  - XML tags: `consideration`, `totalConsideration`
-  - Status: PENDING DISCOVERY
+**Root path**: `/datasets/data/SFA289/Form3/`
 
-### Market Type
-- **On-Market vs Off-Market**:
-  - XML tags: `marketType`, `marketTypeOnMarket`, `offMarket`
-  - Values: ON_MARKET (checked box 1) | OFF_MARKET (checked box 2)
-  - Status: PENDING DISCOVERY - **NOTE**: Off-market deals may appear as checkbox states not visible in plain text extraction
+**Shareholder Information**:
+- Shareholder name: `Part2/nameSubstantialShareholder`
+- Listed issuer: `Part1/listedIssuer/name` (or similar structure)
+- Notification date: `Part1/listedIssuer/dateNotification`
 
-### Holdings
-- **Holdings Before**:
-  - XML tags: `holdingsNumberOfShares`, `numberSharesBefore`
-  - Status: PENDING DISCOVERY
+**Transactions** (multiple possible):
+- Path: `Part2/Transaction[@transSeq="A"]` (also B, C, etc.)
+- Same structure as Form 1 transactions
 
-- **Holdings After**:
-  - XML tags: `afterNumberOfShares`, `numberSharesAfter`
-  - Status: PENDING DISCOVERY
+## Direction Calculation (REQUIRED - Never text heuristics)
 
-## Form 3 (Substantial Shareholder) - XFA Fields
+**Algorithm per Transaction:**
+1. Calculate: `change = sum(after total holdings) - sum(before total holdings)`
+2. If `change > 0` → **BUY**
+3. If `change < 0` → **SELL**
+4. If `change = 0` → **NONE**
 
-### Entity Information
-- **Shareholder Name**:
-  - XML tags: `nameShareholder`, `shareholderName`, `name`
-  - Status: PENDING DISCOVERY
+**Apply PER transaction and PER security type independently.**
 
-### Transaction Details
-Similar to Form 1, with shareholder context:
-- Transaction Type (Acquisition/Disposal)
-- Transaction Date
-- Number of Shares
-- Market Type (ON_MARKET / OFF_MARKET)
+## Transaction Type Codes (circumstances/selection)
 
-## Discovery Status
+Codes are extracted from XFA template packet. Meanings derived from choice list in template:
 
-**PDFs Examined**: 10 real fixtures
-**Fields Located**: PENDING - requires XFA XML extraction from fixtures
+| Code | Meaning | Market Type | Notes |
+|------|---------|-------------|-------|
+| (TO BE EXTRACTED) | (from template) | (derived) | (clarity) |
 
-### Next Steps
-1. Extract XFA XML from each test PDF
-2. Identify actual `<field>` names in datasets section
-3. Map to extraction model fields
-4. Verify on-market/off-market checkbox detection capability
+**Status**: Extract from reader.xfa['template'] choice lists.
 
-## Implementation Notes
+## Field Extraction Rules
 
-### XFA vs Text Extraction
-- **XFA First** (Preferred): Extract from XFA datasets using field names
-- **Fallback to Text**: Use regex/heuristics if XFA not found
+### Shares (numShares)
+- Format: "4,380,000" or "N.A."
+- Strip commas: `"4,380,000"` → `4380000`
+- Handle "N.A." → `None`
 
-### Off-Market Detection
-- **Current Issue**: Off-market deals appear as unchecked checkboxes in plain text
-- **XFA Solution**: Should have explicit field for market type
-- **Verification Needed**: Confirm XFA field names capture this correctly
+### Consideration (amtConsideration)
+- Format: "$569,400.00" or "N.A."
+- Strip `$` and commas: `"$569,400.00"` → `569400.00`
+- Handle "N.A." → `None`
+
+### Price Per Share
+- **ONLY calculate** if both shares AND consideration exist and are not None
+- Formula: `price = consideration / shares`
+- Example: `569400.00 / 4380000 = 0.13` per share
+
+### Holdings Before/After
+- Use `before/num/tot` and `after/num/tot` for total holdings
+- If only `di` (direct) available, use that
+- If only `de` (deemed) available, use that
+- Prefer `tot` (total) when available
+
+### Date
+- Field: `dateAquisition` (note: XFA has typo)
+- Format: typically YYYY-MM-DD or similar
+
+### Director/Shareholder Name
+- Form 1: `Part1/nameDirector`
+- Form 3: `Part2/nameSubstantialShareholder`
+
+## Important Notes
+
+- **NO bare "type" tags**: `listedIssuer/type` is NOT transaction type. Ignore it.
+- **Template parsing needed**: Extract choice codes from `reader.xfa['template']`
+- **Multiple transactions**: Each `Transaction[@transSeq]` is separate
+- **XFA has typos**: "dateAquisition" (not Acquisition), watch for similar issues
+
+## Status
+
+✅ Structure verified on real PDFs
+⏳ Template codes to be extracted
+⏳ All 10 fixtures to be parsed
 
