@@ -40,8 +40,6 @@ class DirectorDealing:
 
     notes: str | None = None
 
-    transaction_type: str | None = None
-
     importance: int | None = None
 
     direct_interest_before: int | None = None
@@ -51,3 +49,5 @@ class DirectorDealing:
     deemed_interest_before: int | None = None
 
     deemed_interest_after: int | None = None
+
+    extraction_source: str | None = None  # "xfa" or "text"

@@ -1,7 +1,9 @@
 import re
+import logging
 
 from models.director_dealing import DirectorDealing
 from classifiers.director_dealings_classifier import DirectorDealingsClassifier
+from modules.xfa_extractor import XFAExtractor
 
 
 class DirectorDealingsExtractor:
@@ -9,6 +11,134 @@ class DirectorDealingsExtractor:
     def __init__(self):
         """Initialize with classifier for transaction type detection."""
         self.classifier = DirectorDealingsClassifier()
+
+    def extract(self, announcement, document):
+        """
+        Extract director dealing information from announcement and document.
+        XFA FIRST: Try XFA extraction, fall back to text extraction if no XFA.
+        Returns a DirectorDealing object with extracted fields and extraction_source.
+        """
+        
+        text = document.text if document else ""
+        pdf_path = document.path if hasattr(document, 'path') else None
+
+        logging.debug("\n" + "=" * 100)
+        logging.debug("DIRECTOR DEALINGS PDF EXTRACTION")
+        
+        # Try XFA extraction first
+        xfa_data = None
+        extraction_source = "text"  # default
+        
+        if pdf_path:
+            xfa_data = XFAExtractor.extract_from_pdf(pdf_path)
+            if xfa_data:
+                extraction_source = "xfa"
+                logging.info(f"XFA extraction successful for {pdf_path}")
+        
+        if xfa_data:
+            # Use XFA data - more reliable
+            dealing = self._extract_from_xfa(announcement, xfa_data, extraction_source)
+        else:
+            # Fall back to text extraction
+            dealing = self._extract_from_text(announcement, text, extraction_source)
+        
+        return dealing
+    
+    def _extract_from_xfa(self, announcement, xfa_data, extraction_source):
+        """Extract from XFA data."""
+        
+        # Try to parse shares
+        shares = None
+        if xfa_data.get('shares'):
+            try:
+                shares = int(xfa_data['shares'].replace(',', ''))
+            except:
+                pass
+        
+        # Try to parse price
+        price = None
+        if xfa_data.get('price'):
+            try:
+                price = float(xfa_data['price'])
+            except:
+                pass
+        
+        # Determine transaction type from XFA or use classifier on best text
+        transaction_type = xfa_data.get('transaction_type')
+        if not transaction_type:
+            # Use classifier if not in XFA
+            transaction_type = self.classifier.classify("")
+        
+        # Calculate value
+        value = None
+        if shares and price:
+            value = shares * price
+        
+        return DirectorDealing(
+            announcement_id=announcement.announcement_id,
+            company_name=announcement.company_name,
+            stock_code=announcement.stock_code,
+            director_name=xfa_data.get('director_name') or xfa_data.get('shareholder_name'),
+            transaction_type=transaction_type,
+            action=self.classifier.action(transaction_type),
+            importance=self.classifier.importance(transaction_type),
+            shares=shares,
+            price=price,
+            value=value,
+            currency="SGD",
+            dealing_date=xfa_data.get('date'),
+            direct_interest_before=self._parse_int(xfa_data.get('holdings_before')),
+            direct_interest_after=self._parse_int(xfa_data.get('holdings_after')),
+            extraction_source=extraction_source
+        )
+    
+    def _extract_from_text(self, announcement, text, extraction_source):
+        """Extract from text using existing regex-based logic."""
+        
+        # Classify transaction type
+        transaction_type = self.classifier.classify(text)
+        
+        # Extract fields
+        shares = self.extract_shares(text)
+        price = self.extract_price(text)
+        
+        # Calculate value
+        value = None
+        if shares is not None and price is not None:
+            value = shares * price
+        elif shares is not None:
+            consideration = self.extract_consideration_amount(text)
+            if consideration is not None:
+                value = consideration
+        
+        return DirectorDealing(
+            announcement_id=announcement.announcement_id,
+            company_name=announcement.company_name,
+            stock_code=announcement.stock_code,
+            director_name=self.extract_director(text),
+            transaction_type=transaction_type,
+            action=self.classifier.action(transaction_type),
+            importance=self.classifier.importance(transaction_type),
+            shares=shares,
+            price=price,
+            value=value,
+            currency="SGD",
+            dealing_date=self.extract_date(text),
+            direct_interest_before=self.extract_direct_interest_before(text),
+            direct_interest_after=self.extract_direct_interest_after(text),
+            extraction_source=extraction_source
+        )
+    
+    @staticmethod
+    def _parse_int(value):
+        """Helper to parse int from string, return None if fails."""
+        if not value:
+            return None
+        try:
+            return int(str(value).replace(',', ''))
+        except:
+            return None
+
 
     def _extract_after_label(self, text: str, label: str):
         """
@@ -284,52 +414,6 @@ class DirectorDealingsExtractor:
         
         return None
 
-    def extract(self, announcement, document):
-        """
-        Extract director dealing information from announcement and document.
-        Returns a DirectorDealing object with extracted fields.
-        """
-        
-        text = document.text if document else ""
-
-        print("\n" + "=" * 100)
-        print("DIRECTOR DEALINGS PDF")
-        
-
-        # Classify transaction type
-        transaction_type = self.classifier.classify(text)
-        
-        # Extract fields
-        shares = self.extract_shares(text)
-        price = self.extract_price(text)
-        
-        # Calculate value: shares * price if both available, otherwise use consideration amount
-        value = None
-        if shares is not None and price is not None:
-            # Per-share price: value = shares * price
-            value = shares * price
-        elif shares is not None:
-            # No per-share price: try to get total consideration amount
-            consideration = self.extract_consideration_amount(text)
-            if consideration is not None:
-                value = consideration
-        
-        return DirectorDealing(
-            announcement_id=announcement.announcement_id,
-            company_name=announcement.company_name,
-            stock_code=announcement.stock_code,
-            director_name=self.extract_director(text),
-            transaction_type=transaction_type,
-            action=self.classifier.action(transaction_type),
-            importance=self.classifier.importance(transaction_type),
-            shares=shares,
-            price=price,
-            value=value,
-            currency="SGD",  # Default to SGD for SGX listings
-            dealing_date=self.extract_date(text),
-            direct_interest_before = self.extract_direct_interest_before(text),
-            direct_interest_after = self.extract_direct_interest_after(text)
-        )
 
     def extract_direct_interest_before(self, text):
 
