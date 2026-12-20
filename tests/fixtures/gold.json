@@ -1,0 +1,61 @@
+{
+  "fixtures": [
+    {
+      "filename": "form1_buy.pdf",
+      "form_type": "Form 1",
+      "director_name": "James Liew",
+      "transaction_type": "BUY",
+      "transaction_date": "verify",
+      "shares": "verify",
+      "price_per_share": "verify",
+      "consideration": "verify",
+      "market_type": "ON_MARKET",
+      "holdings_before": "verify",
+      "holdings_after": "verify",
+      "notes": "Mark critical fields with 'verify': true if manual inspection needed"
+    },
+    {
+      "filename": "form1_chan.pdf",
+      "form_type": "Form 1",
+      "director_name": "Chan Wan Siew",
+      "transaction_type": "verify",
+      "transaction_date": "verify",
+      "shares": "verify",
+      "price_per_share": "verify",
+      "consideration": "verify",
+      "market_type": "verify",
+      "holdings_before": "verify",
+      "holdings_after": "verify"
+    },
+    {
+      "filename": "form3_bain.pdf",
+      "form_type": "Form 3",
+      "shareholder_name": "Bain Equity Sdn. Bhd.",
+      "transaction_type": "verify",
+      "transaction_date": "verify",
+      "shares": "verify",
+      "market_type": "verify"
+    },
+    {
+      "filename": "form3_disposal.pdf",
+      "form_type": "Form 3",
+      "shareholder_name": "verify",
+      "transaction_type": "SELL",
+      "transaction_date": "verify",
+      "shares": "verify",
+      "market_type": "verify"
+    }
+  ],
+  "xfa_field_names": {
+    "director_name_tags": ["nameDirector", "directorName", "name", "verify"],
+    "shareholder_name_tags": ["nameShareholder", "shareholderName", "verify"],
+    "transaction_date_tags": ["dateTransaction", "transactionDate", "date", "verify"],
+    "transaction_type_tags": ["acquisitionOrDisposal", "transactionType", "verify"],
+    "shares_tags": ["numberSharesAcquired", "numberSharesDisposed", "numberShares", "verify"],
+    "price_tags": ["pricePerShare", "price", "consideration", "verify"],
+    "market_type_tags": ["marketType", "onMarket", "offMarket", "verify"],
+    "holdings_before_tags": ["holdingsBefore", "numberSharesBefore", "verify"],
+    "holdings_after_tags": ["holdingsAfter", "numberSharesAfter", "verify"]
+  },
+  "note": "TODO: Fill in actual values by manually inspecting each PDF's extracted text. Any field marked 'verify': true indicates uncertainty and needs manual confirmation."
+}
