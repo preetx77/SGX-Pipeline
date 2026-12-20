@@ -7,6 +7,7 @@ Navigation: root (datasets) -> data -> SFA289 -> Form1|Form3 -> Part1|Part2|Part
 """
 
 import logging
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from pypdf import PdfReader
@@ -76,22 +77,54 @@ class XFAExtractor:
     
     @staticmethod
     def parse_shares(value: Optional[str]) -> Optional[int]:
-        """Parse shares: '4,380,000' or 'N.A.' -> int or None."""
-        if not value or value.strip().upper() in ('N.A.', 'NOT APPLICABLE'):
+        """Parse shares from various formats:
+        - '4,380,000'
+        - '3,800 ordinary shares'
+        - '100,000 shares'
+        - 'N.A.' / 'Not applicable' -> None
+        """
+        if not value:
             return None
+        
+        value = value.strip()
+        
+        # Handle N.A. / Not applicable
+        if value.upper() in ('N.A.', 'NOT APPLICABLE'):
+            return None
+        
+        # Remove common suffixes like "ordinary shares", "shares", "options", etc.
+        value = re.sub(r'\s*(ordinary\s+)?shares?.*$', '', value, flags=re.IGNORECASE).strip()
+        
         try:
+            # Remove commas and convert to int
             return int(value.replace(',', ''))
         except:
             return None
     
     @staticmethod
     def parse_consideration(value: Optional[str]) -> Optional[float]:
-        """Parse consideration: '$569,400.00' or 'N.A.' -> float or None."""
-        if not value or value.strip().upper() in ('N.A.', 'NOT APPLICABLE'):
+        """Parse consideration from various formats:
+        - 'S$30,000'
+        - 'S$1,007.00'
+        - '$569,400.00'
+        - 'SGD 1,000'
+        - 'N.A.' / 'Not applicable' -> None
+        """
+        if not value:
             return None
+        
+        value = value.strip()
+        
+        # Handle N.A. / Not applicable
+        if value.upper() in ('N.A.', 'NOT APPLICABLE'):
+            return None
+        
         try:
-            # Strip $, commas, spaces
-            clean = value.replace('$', '').replace(',', '').strip()
+            # Remove currency symbols and spaces: S$, $, SGD
+            clean = re.sub(r'[S]?\$|\bSGD\b', '', value, flags=re.IGNORECASE).strip()
+            # Remove commas
+            clean = clean.replace(',', '')
+            # Convert to float
             return float(clean)
         except:
             return None

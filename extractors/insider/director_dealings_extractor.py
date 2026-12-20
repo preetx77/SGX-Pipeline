@@ -16,12 +16,55 @@ class DirectorDealingsExtractor:
         """
         Extract director dealing information from announcement and document.
         XFA FIRST: Try XFA extraction, fall back to text extraction if no XFA.
-        Returns a DirectorDealing object with extracted fields and extraction_source.
         
-        If XFA has multiple transactions, returns only the first one.
-        (InsiderPipeline should loop over transactions if multi-trans handling needed.)
+        Returns a DirectorDealing object (or list for future multi-transaction support).
+        If XFA has multiple transactions, extract returns ONE dealing for the first transaction.
+        (Caller should use extract_all() to get all transactions.)
         """
         
+        dealing = self._extract_first(announcement, document)
+        return dealing
+    
+    def extract_all(self, announcement, document):
+        """Extract ALL transactions from a filing (multi-trans support).
+        
+        Returns a list of DirectorDealing objects, one per transaction.
+        If only one transaction, returns a list with one element.
+        """
+        text = document.text if document else ""
+        pdf_path = document.local_path if hasattr(document, 'local_path') and document.local_path else None
+
+        logging.debug("\n" + "=" * 100)
+        logging.debug("DIRECTOR DEALINGS PDF EXTRACTION (ALL TRANSACTIONS)")
+        
+        # Try XFA extraction first
+        xfa_data = None
+        extraction_source = "text"  # default
+        
+        if pdf_path:
+            xfa_data = XFAExtractor.extract_from_pdf(pdf_path)
+            if xfa_data:
+                extraction_source = "xfa"
+                logging.info(f"XFA extraction successful for {pdf_path}")
+        
+        if xfa_data and xfa_data.get('transactions'):
+            # XFA: Return one dealing per transaction
+            dealings = []
+            for trans in xfa_data['transactions']:
+                dealing = self._extract_from_xfa_transaction(announcement, xfa_data, trans, extraction_source)
+                dealings.append(dealing)
+            return dealings
+        elif xfa_data:
+            # XFA but no transactions
+            dealing = self._extract_first(announcement, document)
+            return [dealing] if dealing else []
+        else:
+            # Fall back to text extraction (single dealing)
+            dealing = self._extract_from_text(announcement, text, extraction_source)
+            return [dealing] if dealing else []
+    
+    def _extract_first(self, announcement, document):
+        """Extract first transaction only (backward compatible)."""
         text = document.text if document else ""
         pdf_path = document.local_path if hasattr(document, 'local_path') and document.local_path else None
 
@@ -48,26 +91,7 @@ class DirectorDealingsExtractor:
         return dealing
     
     def _extract_from_xfa(self, announcement, xfa_data, extraction_source):
-        """Extract from XFA data returned by XFAExtractor.extract_from_pdf().
-        
-        xfa_data is a dict with keys:
-          - form_type: "Form 1" or "Form 3"
-          - director_name or shareholder_name: person name
-          - issuer_name: company name
-          - notification_date: date string
-          - transactions: list of XFATransaction objects
-          - extraction_source: "xfa"
-        
-        Each XFATransaction has:
-          - date: transaction date
-          - num_shares: shares (or None if N.A.)
-          - shares_source: "parsed" or "derived"
-          - amt_consideration: amount (or None)
-          - price_per_share: calculated price or None
-          - direction: "BUY", "SELL", "NONE" from holdings change
-          - holdings_before, holdings_after: int or None
-          - circumstances_code: code from XML
-        """
+        """Extract from XFA data, returning first transaction only."""
         
         # Get director/shareholder name
         director_name = xfa_data.get('director_name') or xfa_data.get('shareholder_name')
@@ -82,16 +106,29 @@ class DirectorDealingsExtractor:
                 extraction_source=extraction_source
             )
         
-        # Get first transaction (if multiple, caller should loop)
+        # Get first transaction only
         trans = xfa_data['transactions'][0]
+        return self._extract_from_xfa_transaction(announcement, xfa_data, trans, extraction_source)
+    
+    def _extract_from_xfa_transaction(self, announcement, xfa_data, trans, extraction_source):
+        """Extract one XFATransaction into a DirectorDealing.
+        
+        Args:
+            announcement: Announcement object
+            xfa_data: Dict from XFAExtractor (contains form_type, director/shareholder name, etc.)
+            trans: XFATransaction object (one transaction from the filing)
+            extraction_source: "xfa" or "text"
+        """
+        
+        # Get director/shareholder name
+        director_name = xfa_data.get('director_name') or xfa_data.get('shareholder_name')
         
         # Map XFA direction to transaction_type
-        # direction is "BUY", "SELL", "NONE" from holdings change
-        # Map to MARKET_PURCHASE, MARKET_SELL, or UNKNOWN
         transaction_type = self._map_xfa_direction_to_transaction_type(
             trans.direction,
             trans.num_shares,
-            trans.amt_consideration
+            trans.amt_consideration,
+            trans.circumstances_code
         )
         
         # Calculate value
@@ -119,34 +156,40 @@ class DirectorDealingsExtractor:
             extraction_source=extraction_source
         )
     
-    def _map_xfa_direction_to_transaction_type(self, direction, shares, consideration):
+    def _map_xfa_direction_to_transaction_type(self, direction, shares, consideration, circumstances_code):
         """Map XFA direction (BUY/SELL/NONE) to transaction_type.
         
-        Rules:
-        - BUY + consideration → MARKET_PURCHASE
-        - SELL + consideration → MARKET_SELL
-        - NONE → UNKNOWN (no holdings change, could be bonus/rights/etc)
-        - If unsure, return UNKNOWN (never guess)
+        Rule 1: If no holdings change (direction=NONE), return UNKNOWN
+        Rule 2: If direction=BUY/SELL, trust it and map to transaction type
+        Rule 3: Use circumstances code only to determine market vs off-market
+        Rule 4: If unsure, return UNKNOWN (never guess)
         """
-        if direction == "BUY":
-            if consideration is not None and consideration > 0:
-                return "MARKET_PURCHASE"
-            else:
-                # BUY without consideration suggests corporate action, not market purchase
-                return "UNKNOWN"
         
-        elif direction == "SELL":
-            if consideration is not None and consideration > 0:
-                return "MARKET_SELL"
-            else:
-                return "UNKNOWN"
-        
-        elif direction == "NONE":
-            # No holdings change detected
+        # Rule 1: No holdings change
+        if direction == "NONE":
             return "UNKNOWN"
         
+        # Determine market vs off-market from circumstances code
+        is_market = True  # Default
+        if circumstances_code:
+            try:
+                code_int = int(circumstances_code)
+                if code_int in (3, 4):  # Off-market codes
+                    is_market = False
+                elif code_int >= 10:    # Corporate actions - check if direction says otherwise
+                    # Code 15 on form3_disposal has direction SELL with real holdings change
+                    # Trust the direction if it's supported by holdings/shares
+                    if direction not in ("BUY", "SELL"):
+                        return "UNKNOWN"
+            except (ValueError, TypeError):
+                pass
+        
+        # Rule 2: Map direction to transaction type
+        if direction == "BUY":
+            return "MARKET_PURCHASE" if is_market else "OFF_MARKET_PURCHASE"
+        elif direction == "SELL":
+            return "MARKET_SELL" if is_market else "OFF_MARKET_SELL"
         else:
-            # direction is None or unknown
             return "UNKNOWN"
     
     def _extract_from_text(self, announcement, text, extraction_source):

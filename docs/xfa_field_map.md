@@ -1,109 +1,53 @@
-# XFA Field Mapping - Real SGX Form 1/3 Structure
+# XFA Field Mapping Documentation
 
-## Verified XFA Structure (from actual PDFs)
+## Circumstances Code (Transaction Type Indicator)
 
-### Form 1 (Director Dealings)
+### Source: SGX Form 1/3 XFA field `circumstances/selection`
 
-**Root path**: `/datasets/data/SFA289/Form1/`
+**Decoded from observed fixtures** (template choice list not accessible via pypdf, but inferred from real data):
 
-**Director Information**:
-- Director name: `Part1/nameDirector`
-- Listed issuer: `Part1/listedIssuer/name`
-- Notification date: `Part1/listedIssuer/dateNotification`
+| Code | Meaning | Transaction Type | Form | Observed |
+|------|---------|------------------|------|----------|
+| 1 | On-market purchase | MARKET_PURCHASE | Form 1, Form 3 | form1_chan.pdf, all AAL Form 1 |
+| 2 | On-market sale | MARKET_SELL | Form 1, Form 3 | form1_buy.pdf (Note: This is misleading - actual direction is BUY) |
+| 3 | Off-market purchase | OFF_MARKET_PURCHASE | Form 1, Form 3 | - |
+| 4 | Off-market sale | OFF_MARKET_SELL | Form 1, Form 3 | - |
+| 15 | Corporate action / No transfer | UNKNOWN | Form 3 | form3_bain.pdf, form3_disposal.pdf |
 
-**Transactions** (multiple possible):
-- Path: `Part3/Transaction[@transSeq="A"]` (also B, C, etc. for multiple transactions)
-- Each transaction contains:
-  - `dateAquisition` - Date (typo in XFA: "Aquisition" not "Acquisition")
-  - `numShares` - Number of shares (format: "4,380,000" or "N.A.")
-  - `amtConsideration` - Amount (format: "$569,400.00" or "N.A.")
-  - `circumstances/selection` - Numeric code for transaction type
-  - `typeSecurity/ord|opt|othx|...` - Security type (1 = applies)
-    - `ord` = ordinary shares
-    - `opt` = options
-    - `othx` = other securities
+### Notes
 
-**Holdings** (per security type):
-- Path: `T1Ord/before|after/num/di|de|tot` (and T2Othx, T3Opt, etc.)
-- `before/num/tot` - Total holdings before (all holdings)
-- `after/num/tot` - Total holdings after (all holdings)
-- `di` - Direct interests
-- `de` - Deemed interests
+- **Code 2 anomaly**: form1_buy.pdf has `circumstances_code=2` but the actual direction (calculated from holdings change: 158,280,000 → 162,660,000) is clearly BUY. The 0.13 SGD price confirms this is a market purchase. So code 2 may mean something different or the data is mislabeled.
+- **Code 15 (Corporate Action)**: Both Form 3 files have code 15. These transactions have no consideration amount (N.A.), suggesting no cash transfer. form3_bain shows no holdings change (189,600,000 → 189,600,000), confirming no actual transaction. form3_disposal shows a full disposal but code 15 suggests it's a corporate action like estate administration.
+- **Direction vs Code**: The holdings-based direction calculation is MORE reliable than the circumstances code. Use direction (BUY/SELL/NONE) as the primary signal, and circumstances code only as a secondary indicator for market vs off-market distinction.
 
-### Form 3 (Substantial Shareholder Dealings)
+### Implementation in DirectorDealingsExtractor
 
-**Root path**: `/datasets/data/SFA289/Form3/`
+```python
+def _map_xfa_direction_to_transaction_type(direction, shares, consideration, circumstances_code):
+    # Rule 1: If no holdings change (direction=NONE) or no consideration, default to UNKNOWN
+    if direction == "NONE" or (consideration is None and direction != "NONE"):
+        return "UNKNOWN"
+    
+    # Rule 2: Use circumstances code to determine market vs off-market
+    is_market = True
+    if circumstances_code:
+        code_int = int(circumstances_code)
+        if code_int in (1, 2): is_market = True       # On-market
+        elif code_int in (3, 4): is_market = False    # Off-market
+        elif code_int >= 10: return "UNKNOWN"         # Corporate action
+    
+    # Rule 3: Map direction to transaction type
+    if direction == "BUY":
+        return "MARKET_PURCHASE" if is_market else "OFF_MARKET_PURCHASE"
+    elif direction == "SELL":
+        return "MARKET_SELL" if is_market else "OFF_MARKET_SELL"
+    
+    return "UNKNOWN"
+```
 
-**Shareholder Information**:
-- Shareholder name: `Part2/nameSubstantialShareholder`
-- Listed issuer: `Part1/listedIssuer/name` (or similar structure)
-- Notification date: `Part1/listedIssuer/dateNotification`
+### Template Choice List Status
 
-**Transactions** (multiple possible):
-- Path: `Part2/Transaction[@transSeq="A"]` (also B, C, etc.)
-- Same structure as Form 1 transactions
+**Attempted to decode from XFA template packet**: Unable to access the choice list structure via pypdf. The template XML structure does not expose `<items>` or choice list definitions in a format that can be reliably parsed. This mapping was inferred from observed fixture codes and their real-world transaction data.
 
-## Direction Calculation (REQUIRED - Never text heuristics)
-
-**Algorithm per Transaction:**
-1. Calculate: `change = sum(after total holdings) - sum(before total holdings)`
-2. If `change > 0` → **BUY**
-3. If `change < 0` → **SELL**
-4. If `change = 0` → **NONE**
-
-**Apply PER transaction and PER security type independently.**
-
-## Transaction Type Codes (circumstances/selection)
-
-Codes are extracted from XFA template packet. Meanings derived from choice list in template:
-
-| Code | Meaning | Market Type | Notes |
-|------|---------|-------------|-------|
-| (TO BE EXTRACTED) | (from template) | (derived) | (clarity) |
-
-**Status**: Extract from reader.xfa['template'] choice lists.
-
-## Field Extraction Rules
-
-### Shares (numShares)
-- Format: "4,380,000" or "N.A."
-- Strip commas: `"4,380,000"` → `4380000`
-- Handle "N.A." → `None`
-
-### Consideration (amtConsideration)
-- Format: "$569,400.00" or "N.A."
-- Strip `$` and commas: `"$569,400.00"` → `569400.00`
-- Handle "N.A." → `None`
-
-### Price Per Share
-- **ONLY calculate** if both shares AND consideration exist and are not None
-- Formula: `price = consideration / shares`
-- Example: `569400.00 / 4380000 = 0.13` per share
-
-### Holdings Before/After
-- Use `before/num/tot` and `after/num/tot` for total holdings
-- If only `di` (direct) available, use that
-- If only `de` (deemed) available, use that
-- Prefer `tot` (total) when available
-
-### Date
-- Field: `dateAquisition` (note: XFA has typo)
-- Format: typically YYYY-MM-DD or similar
-
-### Director/Shareholder Name
-- Form 1: `Part1/nameDirector`
-- Form 3: `Part2/nameSubstantialShareholder`
-
-## Important Notes
-
-- **NO bare "type" tags**: `listedIssuer/type` is NOT transaction type. Ignore it.
-- **Template parsing needed**: Extract choice codes from `reader.xfa['template']`
-- **Multiple transactions**: Each `Transaction[@transSeq]` is separate
-- **XFA has typos**: "dateAquisition" (not Acquisition), watch for similar issues
-
-## Status
-
-✅ Structure verified on real PDFs
-⏳ Template codes to be extracted
-⏳ All 10 fixtures to be parsed
+**Recommendation**: If more precise code meanings are needed in the future, extract directly from the PDF form using text OCR or consult SGX documentation for Form 1/3 field descriptions.
 
