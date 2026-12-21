@@ -36,10 +36,11 @@ class InsiderSignalGenerator:
             signal = True
             direction = "BULLISH"
             signal_type = "INSIDER_BUY"
+            confidence = 50.0  # Lower confidence for off-market
 
             reason = (
                 "Director purchased shares "
-                "off-market (block trade)."
+                "off-market (negotiated)."
             )
 
         elif transaction == "MARKET_SELL":
@@ -58,10 +59,11 @@ class InsiderSignalGenerator:
             signal = True
             direction = "BEARISH"
             signal_type = "INSIDER_SELL"
+            confidence = 50.0  # Lower confidence for off-market
 
             reason = (
                 "Director sold shares "
-                "off-market (block trade)."
+                "off-market (negotiated)."
             )
 
         elif transaction == "BONUS_ISSUE":
@@ -151,4 +153,3 @@ class InsiderSignalGenerator:
             return 75.0
 
         return 98.0
-
