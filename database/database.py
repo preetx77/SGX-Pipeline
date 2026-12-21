@@ -28,6 +28,7 @@ class DatabaseManager:
             raise
         
         self._initialize_schema()
+        self._run_migrations()
     
     def _initialize_schema(self):
         """Create tables if they don't exist"""
@@ -44,6 +45,37 @@ class DatabaseManager:
                 raise
         else:
             logging.warning(f"Schema file not found: {schema_path}")
+
+    def _run_migrations(self):
+        """Run any pending schema migrations"""
+        # Migration 1: Add trans_seq column to insider_signals if it doesn't exist
+        try:
+            # Check if trans_seq column exists
+            cursor = self.connection.cursor()
+            cursor.execute("PRAGMA table_info(insider_signals)")
+            columns = [row[1] for row in cursor.fetchall()]
+            
+            if 'trans_seq' not in columns:
+                logging.info("Adding trans_seq column to insider_signals table")
+                self.cursor.execute("""
+                    ALTER TABLE insider_signals ADD COLUMN trans_seq TEXT
+                """)
+                
+                # Create unique index on (announcement_id, trans_seq)
+                # Drop old unique constraint if it exists
+                logging.info("Creating UNIQUE index on (announcement_id, trans_seq)")
+                self.cursor.execute("""
+                    CREATE UNIQUE INDEX IF NOT EXISTS idx_announcement_trans_seq 
+                    ON insider_signals(announcement_id, trans_seq)
+                """)
+                
+                self.connection.commit()
+                logging.info("Migration completed: trans_seq column and index added")
+        except sqlite3.Error as e:
+            logging.error(f"Migration failed: {e}")
+            # Don't raise - allow app to continue with potential data issues
+            # but log it prominently
+            raise
 
     def execute(
         self, 
