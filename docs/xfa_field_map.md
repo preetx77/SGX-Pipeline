@@ -50,18 +50,29 @@ Decoded from XFA template choice lists (exclGroup elements):
    - No change → NONE (not a transaction)
 ```
 
-### Observed Fixture Data
+### Verified Fixture Data
 
-**Form 1 Examples:**
-- form1_buy.pdf: code=2, direction=BUY (holdings 158,280,000 → 162,660,000) → **OFF_MARKET_PURCHASE** ✓
-- form1_chan.pdf: code=1, direction=BUY (holdings 0 → 100,000) → **MARKET_PURCHASE** ✓
-- AAL 20250828: code=1, direction=BUY (multiple trans) → **MARKET_PURCHASE** ✓
+**Form 1 Examples (Actionable):**
+- form1_buy.pdf: code=2, direction=BUY (holdings 158,280,000 → 162,660,000, +4,380,000) → **OFF_MARKET_PURCHASE** ✓
+- form1_chan.pdf: code=1, direction=BUY (holdings 0 → 100,000, +100,000) → **MARKET_PURCHASE** ✓
+- 505_disposal_1.pdf: code=8, direction=SELL (holdings 500,000 → 100,000, -400,000) → **MARKET_SELL** ✓
+- BHU_option_exercise.pdf: code=12, direction=BUY (holdings 47,514,942 → 48,008,942, +494,000) → **OPTION_EXERCISE** ✓
+- AAL 20250828+: code=1, direction=BUY (multiple trans) → **MARKET_PURCHASE** ✓
+
+**Form 1 Examples (Non-Actionable):**
+- 1F1_rights_issue.pdf: code=4, direction=NONE (holdings 0 → null, no change detected) → **RIGHTS_ISSUE** (non-actionable) ✓
+- 42C_share_award.pdf: code=10, direction=NONE (holdings 0 → null, no change detected) → **SHARE_AWARD** (non-actionable) ✓
 
 **Form 3 Examples:**
 - form3_disposal.pdf: code=15, direction=SELL (holdings 158,280,000 → 0) → **UNKNOWN** (non-actionable) ✓
 - form3_bain.pdf: code=15, direction=NONE (no holdings change) → **UNKNOWN** (non-actionable) ✓
 
-### Form 3 Template Decoding
+### Form 1 & Form 3 XFA Template Decoding
 
-Form 3 uses same circumstances code structure as Form 1. The XFA template exclGroup contains the choice list at `Form3/Part2/circumstances/selection` with identical codes and meanings.
+Both Form 1 and Form 3 use identical `circumstances/selection` code structure:
+
+**Form 1 Path:** `data/SFA289/Form1/Part3/Transaction[@seq]/circumstances/selection`
+**Form 3 Path:** `data/SFA289/Form3/Part2/Transaction[@seq]/circumstances/selection`
+
+The XFA template exclGroup for both forms contains the choice list with codes 1-15 as documented above. The extraction logic in XFAExtractor handles both forms identically.
 
