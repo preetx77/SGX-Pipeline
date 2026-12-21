@@ -41,64 +41,67 @@ class InsiderPipeline:
             logging.warning(f"No documents provided for {announcement.announcement_id}")
             return False
 
-        document = documents[0]
-        logging.info(f"Processing director dealing document: {document.filename}")
+        # Process ALL documents in the announcement
+        all_signals = []
+        for doc_idx, document in enumerate(documents):
+            logging.info(f"Processing document {doc_idx + 1}/{len(documents)}: {document.filename}")
 
-        try:
-            # Extract ALL transactions (not just first)
-            dealings = self.extractor.extract_all(announcement, document)
-        except Exception as e:
-            logging.error(f"Failed to extract dealings from {document.filename}: {e}")
-            return False
-        
-        if not dealings:
-            logging.warning(f"No dealings extracted from {document.filename}")
-            return False
-        
-        logging.info(f"Extracted {len(dealings)} dealing(s)")
-
-        # Process each dealing
-        signals = []
-        for dealing in dealings:
             try:
-                signal = self.generator.generate(dealing)
-                logging.info(f"Signal generated: {signal.signal}, Type: {signal.signal_type}")
-                
-                # Check if signal already exists (prevent duplicates using announcement_id + trans_seq)
-                if self.repository.exists_by_key(signal.announcement_id, signal.trans_seq):
-                    logging.warning(f"Signal already exists for {signal.announcement_id}:{signal.trans_seq}, skipping")
-                    continue
-                
-                try:
-                    self.repository.insert(signal)
-                    logging.info(f"Signal stored: {signal.announcement_id}:{signal.trans_seq}")
-                    
-                    # Only add to notification list if signal is actionable
-                    if signal.signal:
-                        signals.append(signal)
-                except Exception as e:
-                    logging.error(f"Failed to store signal: {e}")
-                    continue
-                    
+                # Extract ALL transactions (not just first)
+                dealings = self.extractor.extract_all(announcement, document)
             except Exception as e:
-                logging.error(f"Failed to generate signal for dealing: {e}")
+                logging.error(f"Failed to extract dealings from {document.filename}: {e}")
+                continue  # Skip this document, process next one
+            
+            if not dealings:
+                logging.warning(f"No dealings extracted from {document.filename}")
                 continue
 
-        if not signals:
+            logging.info(f"Extracted {len(dealings)} dealing(s)")
+
+            # Process each dealing
+            for dealing in dealings:
+                try:
+                    signal = self.generator.generate(dealing)
+                    logging.info(f"Signal generated: {signal.signal}, Type: {signal.signal_type}")
+                    
+                    # Check if signal already exists (prevent duplicates using announcement_id + trans_seq)
+                    if self.repository.exists_by_key(signal.announcement_id, signal.trans_seq):
+                        logging.warning(f"Signal already exists for {signal.announcement_id}:{signal.trans_seq}, skipping")
+                        continue
+                    
+                    try:
+                        self.repository.insert(signal)
+                        logging.info(f"Signal stored: {signal.announcement_id}:{signal.trans_seq}")
+                        
+                        # Only add to notification list if signal is actionable
+                        if signal.signal:
+                            all_signals.append(signal)
+                    except Exception as e:
+                        logging.error(f"Failed to store signal: {e}")
+                        continue
+                        
+                except Exception as e:
+                    logging.error(f"Failed to generate signal for dealing: {e}")
+                    continue
+
+        if not all_signals:
             logging.debug("No actionable signals generated")
             return False
         
         # Aggregate and notify
-        return self._aggregate_and_notify(signals, announcement)
+        return self._aggregate_and_notify(all_signals, announcement)
     
     def _aggregate_and_notify(self, signals, announcement):
         """
         Aggregate signals from one filing into a single notification.
         
-        Groups all signals from one announcement and calculates:
-        - Net total shares (sum of all transactions)
-        - Average price (weighted by shares)
-        - Overall direction (BULLISH if majority buys, BEARISH if majority sells)
+        Business rules:
+        - Net shares = sum(buys) - sum(sells) across ACTIONABLE market transactions
+        - Show buys and sells separately: "Bought 181,100 @ avg SGD 0.31 | Sold 0"
+        - Overall direction = sign of net VALUE (SGD), not count of transactions
+        - Net zero VALUE -> NEUTRAL
+        - Single transaction sends normal single message (not "Multiple...")
         
         Returns:
             True if notification sent, False otherwise
@@ -106,51 +109,72 @@ class InsiderPipeline:
         if not signals:
             return False
         
-        # Calculate aggregates
-        total_shares = 0
-        total_value = 0.0
-        buy_count = 0
-        sell_count = 0
+        # Separate buys and sells
+        buy_signals = [s for s in signals if s.direction == "BULLISH" and s.shares]
+        sell_signals = [s for s in signals if s.direction == "BEARISH" and s.shares]
         
-        for signal in signals:
-            if signal.shares:
-                total_shares += signal.shares
-            if signal.value:
-                total_value += signal.value
-            
-            if signal.direction == "BULLISH":
-                buy_count += 1
-            elif signal.direction == "BEARISH":
-                sell_count += 1
+        # Calculate totals for buys
+        total_buy_shares = sum(s.shares for s in buy_signals)
+        total_buy_value = sum(s.value for s in buy_signals if s.value)
+        avg_buy_price = total_buy_value / total_buy_shares if total_buy_shares > 0 else 0.0
         
-        # Determine overall direction
-        overall_direction = "BULLISH" if buy_count >= sell_count else "BEARISH" if sell_count > buy_count else "NEUTRAL"
+        # Calculate totals for sells
+        total_sell_shares = sum(s.shares for s in sell_signals)
+        total_sell_value = sum(s.value for s in sell_signals if s.value)
+        avg_sell_price = total_sell_value / total_sell_shares if total_sell_shares > 0 else 0.0
         
-        # Calculate average price
-        avg_price = total_value / total_shares if total_shares > 0 else 0.0
+        # Net values
+        net_shares = total_buy_shares - total_sell_shares
+        net_value = total_buy_value - total_sell_value
         
-        # Build notification message
+        # Overall direction based on net VALUE sign
+        if net_value > 0:
+            overall_direction = "BULLISH"
+        elif net_value < 0:
+            overall_direction = "BEARISH"
+        else:
+            overall_direction = "NEUTRAL"
+        
+        # Build message
         signal_count = len(signals)
-        message = (
-            f"Multiple insider transactions detected:\n"
-            f"Announcement: {announcement.announcement_id}\n"
-            f"Company: {announcement.company_name}\n"
-            f"Stock: {announcement.stock_code}\n"
-            f"Transactions: {signal_count}\n"
-            f"Total shares: {total_shares:,}\n"
-            f"Avg price: SGD {avg_price:.2f}\n"
-            f"Direction: {overall_direction}\n"
-        )
         
-        logging.info(f"Aggregated notification: {signal_count} transactions, {total_shares:,} shares, avg SGD {avg_price:.2f}")
+        if signal_count == 1:
+            # Single transaction: use normal single message, not "Multiple..."
+            signal = signals[0]
+            message = (
+                f"Insider transaction detected:\n"
+                f"Company: {announcement.company_name}\n"
+                f"Stock: {announcement.stock_code}\n"
+                f"Director: {signal.director_name}\n"
+                f"Type: {signal.signal_type}\n"
+                f"Shares: {signal.shares:,}\n"
+                f"Price: SGD {signal.price:.4f}\n" if signal.price else f"Value: SGD {signal.value:,.2f}\n"
+                f"Direction: {signal.direction}\n"
+            )
+        else:
+            # Multiple transactions: show aggregated buys and sells
+            buy_str = f"Bought {total_buy_shares:,} @ avg SGD {avg_buy_price:.4f}" if total_buy_shares > 0 else "Bought 0"
+            sell_str = f"Sold {total_sell_shares:,} @ avg SGD {avg_sell_price:.4f}" if total_sell_shares > 0 else "Sold 0"
+            
+            message = (
+                f"Multiple insider transactions detected:\n"
+                f"Company: {announcement.company_name}\n"
+                f"Stock: {announcement.stock_code}\n"
+                f"Transactions: {signal_count}\n"
+                f"{buy_str} | {sell_str}\n"
+                f"Net shares: {net_shares:+,}\n"
+                f"Direction: {overall_direction}\n"
+            )
+        
+        logging.info(f"Aggregated notification: {signal_count} transactions, net SGD {net_value:,.2f}")
         
         if self.notifier:
             try:
                 # Create a summary signal for notification
                 summary_signal = signals[0]  # Use first signal as template
-                summary_signal.shares = total_shares
-                summary_signal.price = avg_price
-                summary_signal.value = total_value
+                summary_signal.shares = net_shares
+                summary_signal.price = avg_buy_price if total_buy_shares > 0 else (avg_sell_price if total_sell_shares > 0 else 0.0)
+                summary_signal.value = net_value
                 summary_signal.direction = overall_direction
                 summary_signal.reason = message
                 
