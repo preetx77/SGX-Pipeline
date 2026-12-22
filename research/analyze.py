@@ -1,10 +1,7 @@
 """
 Analyze backtest results and generate markdown report.
 
-Splits results by:
-1. Signal type (MARKET_PURCHASE vs MARKET_SELL)
-2. Multi-insider buys (3+ insiders within 14 days) vs single
-3. Average volume bucket (low, medium, high)
+Reads from events.csv (output from backtest.py).
 """
 
 import json
@@ -16,18 +13,15 @@ from scipy import stats
 from collections import defaultdict
 from typing import List, Dict, Tuple
 
-logger = None
 
-
-def load_events() -> List[Dict]:
-    """Load backtest events."""
-    events_path = Path("research/events.json")
+def load_events() -> pd.DataFrame:
+    """Load backtest events from CSV."""
+    events_path = Path("research/events.csv")
     if not events_path.exists():
-        print("events.json not found. Run backtest.py first.")
-        return []
+        print("events.csv not found. Run backtest.py first.")
+        return pd.DataFrame()
     
-    with open(events_path, 'r') as f:
-        return json.load(f)
+    return pd.read_csv(events_path)
 
 
 def load_coverage() -> pd.DataFrame:
@@ -42,7 +36,7 @@ def load_coverage() -> pd.DataFrame:
 
 def compute_stats(returns: List[float], name: str = "") -> Dict:
     """Compute statistics for a return series."""
-    if not returns or all(r is None for r in returns):
+    if not returns or all(r is None or pd.isna(r) for r in returns):
         return {
             'n': 0,
             'mean': np.nan,
@@ -101,18 +95,31 @@ def compute_stats(returns: List[float], name: str = "") -> Dict:
     }
 
 
-def analyze_by_signal_type(events: List[Dict]) -> Dict[str, Dict]:
+def format_pct(val):
+    """Format as percentage."""
+    if np.isnan(val):
+        return "N/A"
+    return f"{val*100:.2f}%"
+
+
+def format_stat(val):
+    """Format statistic."""
+    if np.isnan(val):
+        return "N/A"
+    return f"{val:.4f}"
+
+
+def analyze_by_signal_type(df: pd.DataFrame) -> Dict[str, Dict]:
     """Analyze returns by signal type (BUY vs SELL)."""
-    df = pd.DataFrame(events)
-    
     results = {}
-    for sig_type in ['MARKET_PURCHASE', 'MARKET_SELL']:
-        events_filtered = df[df['transaction_type'] == sig_type]
+    
+    for trans_type in ['MARKET_PURCHASE', 'MARKET_SELL']:
+        events_filtered = df[df['transaction_type'] == trans_type]
         
         if len(events_filtered) == 0:
             continue
         
-        results[sig_type] = {
+        results[trans_type] = {
             'horizon_1d': compute_stats(events_filtered['abnormal_return_1d'].tolist()),
             'horizon_5d': compute_stats(events_filtered['abnormal_return_5d'].tolist()),
             'horizon_20d': compute_stats(events_filtered['abnormal_return_20d'].tolist()),
@@ -121,56 +128,22 @@ def analyze_by_signal_type(events: List[Dict]) -> Dict[str, Dict]:
     return results
 
 
-def identify_multi_insider_buys(events: List[Dict], days_window: int = 14) -> List[bool]:
-    """Identify multi-insider buy clusters (3+ insiders within days_window)."""
-    df = pd.DataFrame(events)
-    
-    # Only look at purchases
-    buys = df[df['transaction_type'] == 'MARKET_PURCHASE'].copy()
-    buys['date'] = pd.to_datetime(buys['announcement_date']).dt.date
-    
-    multi_insider = []
-    
-    for idx, event in df.iterrows():
-        # For each event, check if there are 3+ insider transactions within the window
-        event_date = pd.to_datetime(event['announcement_date']).date()
-        stock = event['stock_code']
-        
-        # Count transactions in window (buys only)
-        window_start = event_date - timedelta(days=days_window)
-        window_end = event_date + timedelta(days=days_window)
-        
-        count = len(buys[
-            (buys['stock_code'] == stock) &
-            (buys['date'] >= window_start) &
-            (buys['date'] <= window_end)
-        ])
-        
-        multi_insider.append(count >= 3)
-    
-    return multi_insider
-
-
-def analyze_by_cluster(events: List[Dict]) -> Dict[str, Dict]:
-    """Analyze returns by clustering (single vs multi-insider buys)."""
-    df = pd.DataFrame(events)
-    
+def analyze_by_cluster(df: pd.DataFrame) -> Dict[str, Dict]:
+    """Analyze returns by clustering (single vs multi-director)."""
     # Only analyze purchases
     buys = df[df['transaction_type'] == 'MARKET_PURCHASE'].copy()
     if len(buys) == 0:
         return {}
     
-    multi_insider = identify_multi_insider_buys(events)
-    df['multi_insider'] = multi_insider
-    
     results = {}
     
-    for cluster_type in [True, False]:
-        cluster_name = 'Multi-insider (3+)' if cluster_type else 'Single insider'
-        events_filtered = df[
-            (df['transaction_type'] == 'MARKET_PURCHASE') &
-            (df['multi_insider'] == cluster_type)
-        ]
+    for is_multi in [False, True]:
+        cluster_name = 'Multi-director (2+)' if is_multi else 'Single director'
+        
+        if is_multi:
+            events_filtered = buys[buys['num_directors'] >= 2]
+        else:
+            events_filtered = buys[buys['num_directors'] == 1]
         
         if len(events_filtered) == 0:
             continue
@@ -184,16 +157,14 @@ def analyze_by_cluster(events: List[Dict]) -> Dict[str, Dict]:
     return results
 
 
-def analyze_by_volume(events: List[Dict]) -> Dict[str, Dict]:
+def analyze_by_volume(df: pd.DataFrame) -> Dict[str, Dict]:
     """Analyze returns by average daily volume bucket."""
-    df = pd.DataFrame(events)
     coverage = load_coverage()
     
     # Join with coverage to get volumes
     coverage_dict = dict(zip(coverage['code'], coverage['avg_daily_volume']))
     df['avg_volume'] = df['stock_code'].map(coverage_dict)
     
-    # Create volume buckets
     df_with_volume = df.dropna(subset=['avg_volume'])
     if len(df_with_volume) == 0:
         return {}
@@ -227,151 +198,76 @@ def analyze_by_volume(events: List[Dict]) -> Dict[str, Dict]:
     return results
 
 
-def format_pct(val):
-    """Format as percentage."""
-    if np.isnan(val):
-        return "N/A"
-    return f"{val*100:.2f}%"
-
-
-def format_stat(val):
-    """Format statistic."""
-    if np.isnan(val):
-        return "N/A"
-    return f"{val:.4f}"
-
-
-def generate_report(events: List[Dict], coverage: pd.DataFrame) -> str:
-    """Generate markdown report."""
+if __name__ == "__main__":
+    df = load_events()
+    coverage = load_coverage()
     
-    report = []
-    report.append("# Insider Trading Signal Backtest Results\n")
-    report.append(f"**Generated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S UTC')}\n\n")
+    if df.empty or coverage.empty:
+        print("No data available.")
+        exit(1)
     
-    # Data coverage
-    report.append("## 1. Data Coverage\n\n")
-    covered = coverage[coverage['has_prices'] == True]
-    pct_covered = 100.0 * (len(covered) - 1) / (len(coverage) - 1)  # Exclude STI
-    report.append(f"- **Stocks with price data:** {len(covered) - 1} of {len(coverage) - 1} ({pct_covered:.1f}%)\n")
-    report.append(f"- **Data period:** Last 2 years from yfinance\n")
-    report.append(f"- **Backtest period:** Last 12-24 months of filings\n\n")
+    # Print main results
+    print("\n" + "=" * 100)
+    print("MARKET PURCHASES (BULLISH SIGNALS)")
+    print("=" * 100)
     
-    # Sample size
-    report.append("## 2. Sample Size\n\n")
-    df = pd.DataFrame(events)
-    report.append(f"- **Total events:** {len(df)}\n")
-    report.append(f"- **Market purchases:** {len(df[df['transaction_type'] == 'MARKET_PURCHASE'])}\n")
-    report.append(f"- **Market sells:** {len(df[df['transaction_type'] == 'MARKET_SELL'])}\n")
-    report.append(f"- **Unique stocks:** {df['stock_code'].nunique()}\n")
-    report.append(f"- **Announcement period:** {df['announcement_date'].min()} to {df['announcement_date'].max()}\n\n")
-    
-    # Main results
-    report.append("## 3. Main Results (All Events)\n\n")
-    report.append("### Market Purchases (Bullish Signals)\n\n")
-    
-    by_signal = analyze_by_signal_type(events)
+    by_signal = analyze_by_signal_type(df)
     
     if 'MARKET_PURCHASE' in by_signal:
         for horizon, days in [('horizon_1d', 1), ('horizon_5d', 5), ('horizon_20d', 20)]:
             stats_dict = by_signal['MARKET_PURCHASE'][horizon]
-            report.append(f"**{days}-day abnormal return:**\n")
-            report.append(f"| Metric | Value |\n")
-            report.append(f"|--------|-------|\n")
-            report.append(f"| N | {stats_dict['n']} |\n")
-            report.append(f"| Mean | {format_pct(stats_dict['mean'])} |\n")
-            report.append(f"| Median | {format_pct(stats_dict['median'])} |\n")
-            report.append(f"| Std Dev | {format_pct(stats_dict['std'])} |\n")
-            report.append(f"| Hit Rate | {format_pct(stats_dict['hit_rate'])} |\n")
-            report.append(f"| t-statistic | {format_stat(stats_dict['t_stat'])} |\n")
-            report.append(f"| p-value | {format_stat(stats_dict['t_pval'])} |\n")
-            report.append(f"| 95% CI | [{format_pct(stats_dict['ci_lower'])}, {format_pct(stats_dict['ci_upper'])}] |\n\n")
+            print(f"\n{days}-day abnormal return:")
+            print(f"  N: {stats_dict['n']}")
+            print(f"  Mean: {format_pct(stats_dict['mean'])}")
+            print(f"  Median: {format_pct(stats_dict['median'])}")
+            print(f"  Std Dev: {format_pct(stats_dict['std'])}")
+            print(f"  Hit Rate: {format_pct(stats_dict['hit_rate'])}")
+            print(f"  t-statistic: {format_stat(stats_dict['t_stat'])}")
+            print(f"  p-value: {format_stat(stats_dict['t_pval'])}")
+            print(f"  95% CI: [{format_pct(stats_dict['ci_lower'])}, {format_pct(stats_dict['ci_upper'])}]")
     
-    report.append("### Market Sells (Bearish Signals)\n\n")
+    print("\n" + "=" * 100)
+    print("MARKET SELLS (BEARISH SIGNALS)")
+    print("=" * 100)
     
     if 'MARKET_SELL' in by_signal:
         for horizon, days in [('horizon_1d', 1), ('horizon_5d', 5), ('horizon_20d', 20)]:
             stats_dict = by_signal['MARKET_SELL'][horizon]
-            report.append(f"**{days}-day abnormal return:**\n")
-            report.append(f"| Metric | Value |\n")
-            report.append(f"|--------|-------|\n")
-            report.append(f"| N | {stats_dict['n']} |\n")
-            report.append(f"| Mean | {format_pct(stats_dict['mean'])} |\n")
-            report.append(f"| Median | {format_pct(stats_dict['median'])} |\n")
-            report.append(f"| Std Dev | {format_pct(stats_dict['std'])} |\n")
-            report.append(f"| Hit Rate | {format_pct(stats_dict['hit_rate'])} |\n")
-            report.append(f"| t-statistic | {format_stat(stats_dict['t_stat'])} |\n")
-            report.append(f"| p-value | {format_stat(stats_dict['t_pval'])} |\n")
-            report.append(f"| 95% CI | [{format_pct(stats_dict['ci_lower'])}, {format_pct(stats_dict['ci_upper'])}] |\n\n")
+            print(f"\n{days}-day abnormal return:")
+            print(f"  N: {stats_dict['n']}")
+            print(f"  Mean: {format_pct(stats_dict['mean'])}")
+            print(f"  Median: {format_pct(stats_dict['median'])}")
+            print(f"  Std Dev: {format_pct(stats_dict['std'])}")
+            print(f"  Hit Rate: {format_pct(stats_dict['hit_rate'])}")
+            print(f"  t-statistic: {format_stat(stats_dict['t_stat'])}")
+            print(f"  p-value: {format_stat(stats_dict['t_pval'])}")
+            print(f"  95% CI: [{format_pct(stats_dict['ci_lower'])}, {format_pct(stats_dict['ci_upper'])}]")
     
-    # Multi-insider analysis
-    report.append("## 4. Multi-Insider Clustering Analysis (Purchases Only)\n\n")
+    print("\n" + "=" * 100)
+    print("MULTI-DIRECTOR ANALYSIS (PURCHASES ONLY)")
+    print("=" * 100)
     
-    by_cluster = analyze_by_cluster(events)
+    by_cluster = analyze_by_cluster(df)
     
-    for cluster_name in ['Multi-insider (3+)', 'Single insider']:
+    for cluster_name in ['Single director', 'Multi-director (2+)']:
         if cluster_name in by_cluster:
-            report.append(f"### {cluster_name}\n\n")
+            print(f"\n{cluster_name}:")
             for horizon, days in [('horizon_1d', 1), ('horizon_5d', 5), ('horizon_20d', 20)]:
                 stats_dict = by_cluster[cluster_name][horizon]
-                report.append(f"**{days}-day abnormal return:** N={stats_dict['n']}, ")
-                report.append(f"Mean={format_pct(stats_dict['mean'])}, ")
-                report.append(f"t-stat={format_stat(stats_dict['t_stat'])}, ")
-                report.append(f"p={format_stat(stats_dict['t_pval'])}\n")
-            report.append("\n")
+                print(f"  {days}-day: N={stats_dict['n']}, Mean={format_pct(stats_dict['mean'])}, t={format_stat(stats_dict['t_stat'])}, p={format_stat(stats_dict['t_pval'])}")
     
-    # Volume analysis
-    report.append("## 5. Volume Bucket Analysis\n\n")
+    print("\n" + "=" * 100)
+    print("VOLUME BUCKET ANALYSIS")
+    print("=" * 100)
     
-    by_volume = analyze_by_volume(events)
+    by_volume = analyze_by_volume(df)
     
     for bucket in ['Low volume', 'Medium volume', 'High volume']:
         if bucket in by_volume:
-            report.append(f"### {bucket}\n\n")
+            print(f"\n{bucket}:")
             for horizon, days in [('horizon_1d', 1), ('horizon_5d', 5), ('horizon_20d', 20)]:
                 stats_dict = by_volume[bucket][horizon]
-                report.append(f"**{days}-day abnormal return:** N={stats_dict['n']}, ")
-                report.append(f"Mean={format_pct(stats_dict['mean'])}, ")
-                report.append(f"t-stat={format_stat(stats_dict['t_stat'])}, ")
-                report.append(f"p={format_stat(stats_dict['t_pval'])}\n")
-            report.append("\n")
+                print(f"  {days}-day: N={stats_dict['n']}, Mean={format_pct(stats_dict['mean'])}, t={format_stat(stats_dict['t_stat'])}, p={format_stat(stats_dict['t_pval'])}")
     
-    # Caveats
-    report.append("## 6. Important Caveats\n\n")
-    report.append("""
-- **Small sample size:** Many subgroups have <30 events; results are not robust
-- **Illiquidity:** Bid-ask spread costs not included; impact on small-cap stocks can be substantial
-- **Survivorship bias:** Delisted stocks missing; sample biased toward successful companies
-- **Look-ahead bias:** Partial day risk - announcement time crucial, simplified here
-- **Multiple testing:** No correction for multiple comparisons across horizons/buckets
-- **No causation:** Correlation observed does not imply market inefficiency; can be caused by confounds
-- **Past performance:** Results are not predictive of future returns
-- **Not a recommendation:** This analysis is for research only and not suitable for trading
-
-**Statistical threshold:** Results are considered potentially meaningful if:
-1. t-statistic has |t| > 2.0 (roughly p < 0.05)
-2. Bootstrap 95% CI does not straddle 0
-Both conditions support the finding.
-    """)
-    
-    return "\n".join(report)
-
-
-if __name__ == "__main__":
-    events = load_events()
-    coverage = load_coverage()
-    
-    if not events or coverage.empty:
-        print("No data available.")
-        exit(1)
-    
-    report = generate_report(events, coverage)
-    
-    # Save report
-    Path("research").mkdir(exist_ok=True)
-    report_path = Path("research/results.md")
-    with open(report_path, 'w') as f:
-        f.write(report)
-    
-    print(f"Report saved to {report_path}")
-    print("\n" + report)
+    print("\n" + "=" * 100)
 

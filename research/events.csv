@@ -1,0 +1,2 @@
+stock_code,announcement_id,announcement_date,announcement_time,transaction_type,num_directors,num_transactions,total_shares,avg_price,total_value,entry_date,entry_price,return_1d,return_5d,return_20d,abnormal_return_1d,abnormal_return_5d,abnormal_return_20d
+LYY,TEST_LYY,2024-12-10T00:00:00,,MARKET_SELL,1,1,642000,0.075,48150.0,2024-12-10T00:00:00,0.014999999664723873,0.0,0.0,-0.06666661699612825,,,
