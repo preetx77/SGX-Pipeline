@@ -60,3 +60,6 @@ state/
 research/coverage.csv
 research/events.csv
 research/cache/
+# Keep evidence files
+!research/unknown_report.csv
+!research/diagnostics.csv

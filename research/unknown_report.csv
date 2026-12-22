@@ -1,0 +1,62 @@
+file,announcement_id,form_type,has_xfa,trans_seq,circumstances_code,circumstances_others,numShares_raw,amtConsideration_raw,holdings_before_tot,holdings_after_tot,holdings_before_di,holdings_after_di,holdings_before_de,holdings_after_de,security_types_present,direction,transaction_type,unknown_reason,explanation
+C6L/Z2VDA10SNGBRWGSR.pdf,Z2VDA10SNGBRWGSR,unknown,True,A,,Adjustments to the number of shares granted under the SIA Re,,,,,,,,,,NONE,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/Z2VDA10SNGBRWGSR.pdf,Z2VDA10SNGBRWGSR,unknown,True,B,,Adjustments to the number of shares pending release for the ,,,,,,,,,,NONE,UNKNOWN,NO_TRANSACTION_DATA,
+C6L/Z2VDA10SNGBRWGSR.pdf,Z2VDA10SNGBRWGSR,unknown,True,C,,Adjustments to the number of shares under the SIA Performanc,,,,,,,,,,NONE,UNKNOWN,NO_TRANSACTION_DATA,
+C6L/7R9NP95HG0UPOGAE.pdf,7R9NP95HG0UPOGAE,unknown,True,A,,Shares issued by way of transfer of treasury shares pursuant,8900,,,,29500,38400,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/Y79YUO6JJZ4PPFXI.pdf,Y79YUO6JJZ4PPFXI,unknown,True,A,,Shares issued by way of transfer of treasury shares pursuant,8000,,,,44600,52600,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/SEL8XLEW9Q8KCMDD.pdf,SEL8XLEW9Q8KCMDD,unknown,True,A,,Shares issued by way of transfer of treasury shares pursuant,11400,,,,80300,91700,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/VZ63EKUXDN6Z5235.pdf,VZ63EKUXDN6Z5235,unknown,True,A,,Shares issued by way of transfer of treasury shares pursuant,8600,,,,53550,62150,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/KRKWO4VJ9DC9AVKO.pdf,KRKWO4VJ9DC9AVKO,unknown,True,A,,Shares issued by way of transfer of treasury shares pursuant,10000,,,,62400,72400,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/EP9RN1ATF0FANRQ7.pdf,EP9RN1ATF0FANRQ7,unknown,True,A,,Shares issued by way of transfer of treasury shares pursuant,7400,,,,69575,76975,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/L9DY9ESZEEEXOV57.pdf,L9DY9ESZEEEXOV57,unknown,True,A,,Shares issued by way of transfer of treasury shares pursuant,31900,,,,281700,313600,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/I83F5UE1YF9PNY5L.pdf,I83F5UE1YF9PNY5L,unknown,True,A,,Adjustments to the number of shares granted under the SIA Re,,,,,,,,,,NONE,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/I83F5UE1YF9PNY5L.pdf,I83F5UE1YF9PNY5L,unknown,True,B,,Adjustments to the number of shares pending release for the ,,,,,,,,,,NONE,UNKNOWN,NO_TRANSACTION_DATA,
+C6L/I83F5UE1YF9PNY5L.pdf,I83F5UE1YF9PNY5L,unknown,True,C,,Adjustment to the number of shares granted under the SIA Per,,,,,,,,,,NONE,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/FI2V1DZBQ5O2101M.pdf,FI2V1DZBQ5O2101M,unknown,True,A,,Increase in the total number of issued Shares (excluding tre,,,,,1594956398,1594956398,,,,NONE,UNKNOWN,NO_HOLDINGS_CHANGE,
+C6L/6RQ2IGABCXHM3TYL.pdf,6RQ2IGABCXHM3TYL,unknown,True,A,,Shares issued by way of transfer of treasury shares pursuant,9800,,,,19700,29500,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/CORCYS6BZ4MK231U.pdf,CORCYS6BZ4MK231U,unknown,True,A,,Shares issued by way of transfer of treasury shares pursuant,8200,,,,36400,44600,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/CALPRUH1F8LAMYWC.pdf,CALPRUH1F8LAMYWC,unknown,True,A,,Shares issued by way of transfer of treasury shares pursuant,7500,,,,45200,52700,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/ZCIKTVSFYAQ9C9E5.pdf,ZCIKTVSFYAQ9C9E5,unknown,True,A,,Shares issued by way of transfer of treasury shares pursuant,12300,,,,68000,80300,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/ZQ1VXUQWQQNG07IE.pdf,ZQ1VXUQWQQNG07IE,unknown,True,A,,Shares issued by way of transfer of treasury shares pursuant,7900,,,,45650,53550,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+C6L/QVJM76LI47PC3YFO.pdf,QVJM76LI47PC3YFO,unknown,True,A,,Shares issued by way of transfer of treasury shares pursuant,10700,,,,51700,62400,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+D05/GZ83E4WKHNVBTNQK.pdf,GZ83E4WKHNVBTNQK,unknown,True,A,,Change in position due to a decrease in shares held as colla,1134390,,,,142298826,141164436,,,,BEARISH,UNKNOWN,OTHER,
+D05/369J9V4LYAYPOKKH.pdf,369J9V4LYAYPOKKH,unknown,True,A,,Change in position due to an increase in shares held as coll,1141431,,,,141374757,142516188,,,,BULLISH,UNKNOWN,OTHER,
+D05/ETOIUW6AJQ59ACZ7.pdf,ETOIUW6AJQ59ACZ7,unknown,True,A,,Following the payment of a capital return dividend of 15 cen,512,,,,,,,,,NONE,UNKNOWN,CODE_DIRECTION_MISMATCH,Has shares but no direction
+D05/TOBJI8NO0YBHY47R.pdf,TOBJI8NO0YBHY47R,unknown,True,A,,Change in position due to a decrease in shares held as colla,1531199,,,,142653876,141122677,,,,BEARISH,UNKNOWN,OTHER,
+D05/A66L6D78611O2HN9.pdf,A66L6D78611O2HN9,unknown,True,A,,Change in position due to an increase in shares held as coll,338899,,,,142071151,142410050,,,,BULLISH,UNKNOWN,OTHER,
+D05/29ALKEG0Y64QJQZU.pdf,29ALKEG0Y64QJQZU,unknown,True,A,,Following the payment of a capital return dividend of 15 cen,487,,,,,,,,,NONE,UNKNOWN,CODE_DIRECTION_MISMATCH,Has shares but no direction
+D05/13VZXBO6JFV6IB3N.pdf,13VZXBO6JFV6IB3N,unknown,True,A,,Following the payment of a capital return dividend of 15 cen,630,,,,,,,,,NONE,UNKNOWN,CODE_DIRECTION_MISMATCH,Has shares but no direction
+D05/BRIDEUIJT8I1NC4S.pdf,BRIDEUIJT8I1NC4S,unknown,True,A,,Following the payment of a capital return dividend of 15 cen,628,,,,,,,,,NONE,UNKNOWN,CODE_DIRECTION_MISMATCH,Has shares but no direction
+D05/EPRIGOX6FW4XDXTN.pdf,EPRIGOX6FW4XDXTN,unknown,True,A,,"Shares issued to me pursuant to the DBSH Share Plan, being p",1791,,,,4262,6053,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+D05/L8Q02GRA5SWU26SQ.pdf,L8Q02GRA5SWU26SQ,unknown,True,A,,"Shares issued to me pursuant to the DBSH Share Plan, being p",2556,,,,123591,126147,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+D05/2VZF3GISIWTMGP3P.pdf,2VZF3GISIWTMGP3P,unknown,True,A,,"Shares issued to me pursuant to the DBSH Share Plan, being p",2096,,,,15076,17172,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+D05/IFVGTHCWDETNOK4Z.pdf,IFVGTHCWDETNOK4Z,unknown,True,A,,"Shares issued to me pursuant to the DBSH Share Plan, being p",2514,,,,11890,14404,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+D05/2KKNGD5MOVM0KDE1.pdf,2KKNGD5MOVM0KDE1,unknown,True,A,,"Shares issued to me pursuant to the DBSH Share Plan, being p",1833,,,,11790,13623,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+D05/MUJSS5CNZ7AMVOX6.pdf,MUJSS5CNZ7AMVOX6,unknown,True,A,,"Shares issued to me pursuant to the DBSH Share Plan, being p",2288,,,,19749,22037,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+D05/UXW7BD1O6Z7AKOR6.pdf,UXW7BD1O6Z7AKOR6,unknown,True,A,,"Shares issued to me pursuant to the DBSH Share Plan, being p",3244,,,,172802,176046,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+D05/OZYV2AAA70OTKN4M.pdf,OZYV2AAA70OTKN4M,unknown,True,A,,"Shares issued to me pursuant to the DBSH Share Plan, being p",11682,,,,392743,404425,,,,BULLISH,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+D05/9Y6897JAPXTLMA10.pdf,9Y6897JAPXTLMA10,unknown,True,A,,Following the payment of a capital return dividend of 15 cen,751,,,,,,,,,NONE,UNKNOWN,CODE_DIRECTION_MISMATCH,Has shares but no direction
+O39/KN4WYN9IGMV1VDKB.pdf,KN4WYN9IGMV1VDKB,unknown,True,A,,Adjustment to the number of shares which are the subject of ,4313,,,,,,,,,NONE,UNKNOWN,CODE_DIRECTION_MISMATCH,Has shares but no direction
+Z74/12T7SUGDDVSET4J2.pdf,12T7SUGDDVSET4J2,unknown,True,A,,"Transfer by Mr Yuen Kuan Moon of 1,200,000 shares held in hi",1200000,,,,11875466,11875466,,,,NONE,UNKNOWN,NO_HOLDINGS_CHANGE,
+Z74/84GYPO671U6VCUWG.pdf,84GYPO671U6VCUWG,unknown,True,A,,"Transfer by Mr Yuen Kuan Moon of 1,600,000 shares held in hi",1600000,,,,13875466,13875466,,,,NONE,UNKNOWN,NO_HOLDINGS_CHANGE,
+Z74/1TBJ5UVWO2T9DJ93.pdf,1TBJ5UVWO2T9DJ93,unknown,True,A,,"Share award granted to Ms Yong Ying-I, Director of Singapore",,,,,,,,,,NONE,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+Z74/94DKNPASHAPOAPMO.pdf,94DKNPASHAPOAPMO,unknown,True,A,,"Share award granted to Ms Yong Hsin Yue, Director of Singapo",,,,,,,,,,NONE,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+Z74/AGH7EIO7TBZT8EPS.pdf,AGH7EIO7TBZT8EPS,unknown,True,A,,"Share award granted to Mr Wee Siew Kim, Director of Singapor",,,,,,,,,,NONE,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+Z74/9PF57VFAMCCH1JXY.pdf,9PF57VFAMCCH1JXY,unknown,True,A,,"Share award granted to Ms Tan Tze Gay, Director of Singapore",,,,,,,,,,NONE,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+Z74/W9TTCB8O953Z0BGT.pdf,W9TTCB8O953Z0BGT,unknown,True,A,,"Share award granted to Mr Lim Swee Say, Director of Singapor",,,,,,,,,,NONE,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+Z74/JJDITMQR81HJ2WIF.pdf,JJDITMQR81HJ2WIF,unknown,True,A,,"Share award granted to Mr Lee Theng Kiat, Chairman of Singap",,,,,,,,,,NONE,UNKNOWN,NON_TRADE_CODE,Share award/RSU in circumstances
+V03/HJN2RC2RGME5Z2M4.pdf,HJN2RC2RGME5Z2M4,unknown,True,A,,Change in position due to a decrease in shares held as colla,998185,,,,14677343,13679158,,,,BEARISH,UNKNOWN,OTHER,
+V03/3LCXFSQH4K279G93.pdf,3LCXFSQH4K279G93,unknown,True,A,,Change in position due to an increase in shares held as coll,1057445,,,,13641567,14699012,,,,BULLISH,UNKNOWN,OTHER,
+V03/FF559ZHPCSEPAF0X.pdf,FF559ZHPCSEPAF0X,unknown,True,A,,Change in investment management arrangements,2340100,,,,12293583,14633683,,,,BULLISH,UNKNOWN,OTHER,
+V03/C20VYAPDSBG9VWAM.pdf,C20VYAPDSBG9VWAM,unknown,True,A,,Change in position due to a decrease in shares held as colla,968997,,,,14685927,13716930,,,,BEARISH,UNKNOWN,OTHER,
+V03/EIR1BB6619H5UO6L.pdf,EIR1BB6619H5UO6L,unknown,True,A,,Change in position due to an increase in shares held as coll,1305315,,,,13343668,14648983,,,,BULLISH,UNKNOWN,OTHER,
+V03/HBSGVRIQK6N2A1Y8.pdf,HBSGVRIQK6N2A1Y8,unknown,True,A,,Change in position due to a decrease in shares held as colla,922152,,,,14716135,13793983,,,,BEARISH,UNKNOWN,OTHER,
+V03/MC9T0YX310AFVF32.pdf,MC9T0YX310AFVF32,unknown,True,A,,Change in position due to an increase in shares held as coll,1117914,,,,13609095,14727009,,,,BULLISH,UNKNOWN,OTHER,
+V03/CC6QPPK8ETPKKR5R.pdf,CC6QPPK8ETPKKR5R,unknown,True,A,,Change in position due to a decrease in shares held as colla,1130072,,,,15050825,13920753,,,,BEARISH,UNKNOWN,OTHER,
+V03/5VD95WN9IABXJX5W.pdf,5VD95WN9IABXJX5W,unknown,True,A,,Change in position due to an increase in shares held as coll,1071527,,,,13969748,15041275,,,,BULLISH,UNKNOWN,OTHER,
+V03/TNU4Q43RXQAOK9PX.pdf,TNU4Q43RXQAOK9PX,unknown,True,A,,Change in position due to a decrease in shares held as colla,1276164,,,,15258452,13982288,,,,BEARISH,UNKNOWN,OTHER,
+V03/DBIXCGIIZ0OYG5GV.pdf,DBIXCGIIZ0OYG5GV,unknown,True,A,,Change in position due to an increase in shares held as coll,1467348,,,,13795894,15263242,,,,BULLISH,UNKNOWN,OTHER,
+V03/RLVA6V328X04ZADF.pdf,RLVA6V328X04ZADF,unknown,True,A,,Change in position due to a decrease in shares held as colla,931312,,,,14514018,13582706,,,,BEARISH,UNKNOWN,OTHER,
+V03/DCOYP633EL538EZM.pdf,DCOYP633EL538EZM,unknown,True,A,,Change in position due to an increase in shares held as coll,1015126,,,,13499393,14514519,,,,BULLISH,UNKNOWN,OTHER,
+V03/UEN9E3J8MAQC4AZQ.pdf,UEN9E3J8MAQC4AZQ,unknown,True,A,,Change in position due to a decrease in shares held as colla,1309136,,,,14696746,13387610,,,,BEARISH,UNKNOWN,OTHER,
+V03/XJS9YEFQ1FIDARPV.pdf,XJS9YEFQ1FIDARPV,unknown,True,A,,Change in position due to an increase in shares held as coll,463931,,,,13962830,14426761,,,,BULLISH,UNKNOWN,OTHER,

@@ -19,6 +19,7 @@ from pathlib import Path
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Tuple
 from collections import defaultdict
+from bs4 import BeautifulSoup
 
 from config.watchlist_1000 import WATCHLIST
 from scraper.client import SGXClient
@@ -84,10 +85,15 @@ class BacktestEngine:
             'stocks_with_filings': 0,
             'announcements_by_category': defaultdict(int),
             'filings_downloaded': 0,
-            'filings_parsed': 0,
+            'cache_hits': 0,
+            'filings_parsed_ok': 0,
+            'filings_parse_failed': 0,
             'events_kept': 0,
             'events_dropped': {}
         }
+        
+        # Diagnostics
+        self.diagnostics = []
     
     def get_prices(self, stock_code: str, start_date: datetime, end_date: datetime) -> Optional[pd.DataFrame]:
         """Fetch historical prices for a stock."""
@@ -255,17 +261,95 @@ class BacktestEngine:
                     pdf_filename = f"{announcement.announcement_id}.pdf"
                     pdf_path = cache_dir / pdf_filename
                     
-                    if not pdf_path.exists():
-                        # Download from announcement URL
+                    is_cached = pdf_path.exists()
+                    
+                    if not is_cached:
+                        # Download PDF: first parse HTML page to get attachment URL
                         try:
-                            response = self.sgx_client.session.get(announcement.announcement_url, timeout=30)
-                            response.raise_for_status()
+                            # Get the HTML page
+                            html_response = self.sgx_client.session.get(
+                                announcement.announcement_url,
+                                timeout=30
+                            )
+                            html_response.raise_for_status()
+                            
+                            # Parse HTML to find PDF attachment link
+                            soup = BeautifulSoup(html_response.text, 'html.parser')
+                            attachment_links = soup.select("a.announcement-attachment")
+                            
+                            if not attachment_links:
+                                logger.debug(f"No attachments found for {announcement.announcement_id}")
+                                self.stats['filings_parse_failed'] += 1
+                                continue
+                            
+                            # Get first PDF attachment
+                            pdf_url = None
+                            for link in attachment_links:
+                                href = link.get("href", "")
+                                if href.lower().endswith('.pdf'):
+                                    if href.startswith("/"):
+                                        pdf_url = "https://links.sgx.com" + href
+                                    else:
+                                        pdf_url = href
+                                    break
+                            
+                            if not pdf_url:
+                                logger.debug(f"No PDF attachment found for {announcement.announcement_id}")
+                                self.stats['filings_parse_failed'] += 1
+                                continue
+                            
+                            # Download the actual PDF
+                            pdf_response = self.sgx_client.session.get(
+                                pdf_url,
+                                timeout=30,
+                                headers={
+                                    "Accept": "application/pdf,*/*",
+                                    "Referer": announcement.announcement_url,
+                                }
+                            )
+                            pdf_response.raise_for_status()
+                            
                             with open(pdf_path, 'wb') as f:
-                                f.write(response.content)
+                                f.write(pdf_response.content)
                             self.stats['filings_downloaded'] += 1
+                            
                         except Exception as e:
                             logger.debug(f"Failed to download {announcement.announcement_id}: {e}")
+                            self.stats['filings_parse_failed'] += 1
                             continue
+                    else:
+                        self.stats['cache_hits'] += 1
+                    
+                    # Validate the file
+                    file_size = pdf_path.stat().st_size if pdf_path.exists() else 0
+                    first_bytes = b''
+                    is_pdf = False
+                    
+                    if file_size > 0:
+                        with open(pdf_path, 'rb') as f:
+                            first_bytes = f.read(5)
+                            is_pdf = first_bytes.startswith(b'%PDF')
+                    
+                    if not is_pdf:
+                        logger.warning(f"Not a PDF: {pdf_filename} - size:{file_size} first_bytes:{first_bytes[:20]}")
+                        self.stats['filings_parse_failed'] += 1
+                        # Keep the file for manual inspection
+                        continue
+                    
+                    # Check for XFA forms (pypdf can't extract text from these)
+                    has_xfa = False
+                    try:
+                        import pypdf
+                        with open(pdf_path, 'rb') as f:
+                            reader = pypdf.PdfReader(f)
+                            # Check if XFA form
+                            if '/AcroForm' in reader.trailer.get('/Root', {}):
+                                acro_form = reader.trailer['/Root']['/AcroForm']
+                                has_xfa = '/XFA' in acro_form
+                    except:
+                        pass
+                    
+                    self.stats['filings_parsed_ok'] += 1
                     
                     # Parse announcement date/time
                     ann_date = announcement.submission_date or datetime.now()
@@ -277,7 +361,7 @@ class BacktestEngine:
                     
                     ann_time = announcement.submission_timestamp or ""
                     
-                    filings.append({
+                    filing = {
                         'announcement_id': announcement.announcement_id,
                         'announcement_date': ann_date,
                         'announcement_time': ann_time,
@@ -285,11 +369,23 @@ class BacktestEngine:
                         'stock_code': stock_code,
                         'title': announcement.title,
                         'pdf_path': str(pdf_path)
+                    }
+                    filings.append(filing)
+                    
+                    # Diagnostic record
+                    self.diagnostics.append({
+                        'announcement_id': announcement.announcement_id,
+                        'stock_code': stock_code,
+                        'file_size': file_size,
+                        'first_5_bytes': first_bytes.hex() if first_bytes else '',
+                        'is_pdf': is_pdf,
+                        'has_xfa': has_xfa,
+                        'is_cached': is_cached
                     })
-                    self.stats['filings_parsed'] += 1
                 
                 except Exception as e:
                     logger.debug(f"Error processing {announcement.announcement_id}: {e}")
+                    self.stats['filings_parse_failed'] += 1
                     continue
         
         except Exception as e:
@@ -304,12 +400,26 @@ class BacktestEngine:
         ONE event per (stock, announcement, direction), netting all transactions.
         """
         events = []
+        transaction_types = []  # Track all transaction types in this filing
         
         try:
             doc = NS(text='', local_path=filing['pdf_path'], filename=Path(filing['pdf_path']).name)
             ann = NS(announcement_id=filing['announcement_id'],
                      company_name=filing['company_name'],
                      stock_code=stock_code)
+            
+            # Extract dealings
+            dealings = self.extractor.extract_all(ann, doc)
+            
+            # Track transaction types for diagnostics
+            for dealing in dealings:
+                transaction_types.append(dealing.transaction_type if hasattr(dealing, 'transaction_type') else 'UNKNOWN')
+            
+            # Update diagnostics with transaction types
+            for diag in self.diagnostics:
+                if diag['announcement_id'] == filing['announcement_id']:
+                    diag['transaction_types'] = ','.join(transaction_types) if transaction_types else 'NO_DEALINGS'
+                    break
             
             # Extract dealings
             dealings = self.extractor.extract_all(ann, doc)
@@ -510,13 +620,31 @@ def print_stats(engine: BacktestEngine, events: List[Dict]):
     print(f"Stocks attempted:        {engine.stats['stocks_attempted']}")
     print(f"Stocks with filings:     {engine.stats['stocks_with_filings']}")
     print(f"Filings downloaded:      {engine.stats['filings_downloaded']}")
-    print(f"Filings parsed:          {engine.stats['filings_parsed']}")
-    print(f"Events kept:             {engine.stats['events_kept']}")
+    print(f"Cache hits:              {engine.stats['cache_hits']}")
+    print(f"Filings parsed OK:       {engine.stats['filings_parsed_ok']}")
+    print(f"Filings parse failed:    {engine.stats['filings_parse_failed']}")
+    
+    total_filings = (engine.stats['filings_downloaded'] + 
+                     engine.stats['cache_hits'])
+    print(f"Total filings processed: {total_filings}")
     
     print(f"\nAnnouncements by category:")
     for category, count in sorted(engine.stats['announcements_by_category'].items()):
         print(f"  {category:30s}: {count}")
     
+    # Transaction type distribution
+    print(f"\nTransaction type distribution:")
+    txn_types = defaultdict(int)
+    for diag in engine.diagnostics:
+        types = diag.get('transaction_types', 'NO_DEALINGS')
+        for txn_type in types.split(','):
+            if txn_type:
+                txn_types[txn_type] += 1
+    
+    for txn_type, count in sorted(txn_types.items(), key=lambda x: -x[1]):
+        print(f"  {txn_type:30s}: {count}")
+    
+    print(f"\nEvents kept:             {engine.stats['events_kept']}")
     print(f"\nEvents dropped by reason:")
     for reason, count in sorted(engine.stats['events_dropped'].items()):
         print(f"  {reason:30s}: {count}")
@@ -535,6 +663,13 @@ if __name__ == "__main__":
         df_events = pd.DataFrame(events)
         df_events.to_csv(csv_path, index=False)
         logger.info(f"Saved {len(events)} events to {csv_path}")
+    
+    # Save diagnostics
+    if engine.diagnostics:
+        df_diag = pd.DataFrame(engine.diagnostics)
+        diag_path = Path("research/diagnostics.csv")
+        df_diag.to_csv(diag_path, index=False)
+        logger.info(f"Saved {len(engine.diagnostics)} diagnostic records to {diag_path}")
     
     print_stats(engine, events)
 
