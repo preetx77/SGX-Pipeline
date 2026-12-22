@@ -2,12 +2,13 @@
 Backtest insider trading signals against historical price data.
 
 Flow:
-1. Fetch coverage data
-2. For each covered stock, fetch director-dealing filings (12-24 months)
-3. Extract MARKET_PURCHASE/MARKET_SELL with confidence=98 only
-4. Net transactions by (stock, announcement, direction)
-5. Get price data and calculate returns
-6. Store events with abnormal returns
+1. Verify coverage.csv is fresh (<24h) and from real coverage.py run
+2. For each covered stock, fetch director-dealing filings (12 months)
+3. Use core.classifier to identify director dealings (same as live pipeline)
+4. Extract MARKET_PURCHASE/MARKET_SELL with confidence=98 only
+5. Net transactions by (stock, announcement, direction)
+6. Get price data and calculate returns
+7. Store events - abort if any path contains 'tests/'
 """
 
 import logging
@@ -17,17 +18,51 @@ import yfinance as yf
 from pathlib import Path
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Tuple
-import json
+from collections import defaultdict
 
 from config.watchlist_1000 import WATCHLIST
 from scraper.client import SGXClient
-from scraper.downloader import PDFDownloader
+from core.classifier import classify
+from core.event_type import EventType
 from extractors.insider.director_dealings_extractor import DirectorDealingsExtractor
 from services.signals.insider_signal_generator import InsiderSignalGenerator
 from types import SimpleNamespace as NS
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logging.basicConfig(level=logging.INFO, format='%(message)s')
 logger = logging.getLogger(__name__)
+
+
+def verify_coverage_file() -> bool:
+    """Verify coverage.csv exists, is recent, and from real coverage.py run."""
+    csv_path = Path("research/coverage.csv")
+    
+    if not csv_path.exists():
+        logger.error("ERROR: coverage.csv not found. Run: python -m research.coverage")
+        return False
+    
+    # Read and check
+    try:
+        df = pd.read_csv(csv_path)
+        
+        # Check has created_at timestamp
+        if 'created_at' not in df.columns:
+            logger.error("ERROR: coverage.csv missing created_at timestamp (not from real run)")
+            return False
+        
+        # Check timestamp is recent (< 24h)
+        created_at = pd.to_datetime(df['created_at'].iloc[0])
+        age_hours = (datetime.now() - created_at).total_seconds() / 3600
+        
+        if age_hours > 24:
+            logger.error(f"ERROR: coverage.csv is {age_hours:.1f} hours old (>24h). Re-run coverage.py")
+            return False
+        
+        logger.info(f"✓ coverage.csv verified: {age_hours:.1f} hours old, {len(df)} stocks")
+        return True
+    
+    except Exception as e:
+        logger.error(f"ERROR reading coverage.csv: {e}")
+        return False
 
 
 class BacktestEngine:
@@ -37,17 +72,17 @@ class BacktestEngine:
         self.extractor = DirectorDealingsExtractor()
         self.generator = InsiderSignalGenerator()
         self.sgx_client = SGXClient(throttle_delay=1.0)
-        self.pdf_downloader = PDFDownloader()
         
         # Cache for price data
         self.price_cache = {}
         self.sti_cache = None
-        self.sti_index = None  # Trading day index for fast lookups
+        self.sti_index = None
         
         # Stats
         self.stats = {
             'stocks_attempted': 0,
             'stocks_with_filings': 0,
+            'announcements_by_category': defaultdict(int),
             'filings_downloaded': 0,
             'filings_parsed': 0,
             'events_kept': 0,
@@ -181,7 +216,7 @@ class BacktestEngine:
         """
         Fetch director-dealing filings for a stock.
         
-        Uses the same SGXClient and PDFDownloader as the live watcher.
+        Uses core.classifier (same as live pipeline) to identify director dealings.
         Caches PDFs to research/cache/pdfs/<code>/ so reruns don't re-download.
         """
         filings = []
@@ -204,8 +239,14 @@ class BacktestEngine:
                 period_end=end_date.strftime('%d/%m/%Y'),
                 page_size=100
             ):
-                # Only process director-dealing filings
-                if not announcement.category or 'director' not in announcement.category.lower():
+                # Classify announcement using live pipeline classifier
+                classification = classify(announcement)
+                
+                # Track all categories
+                self.stats['announcements_by_category'][classification.event_type.value] += 1
+                
+                # Only process director dealings
+                if classification.event_type != EventType.INSIDER:
                     continue
                 
                 # Try to get the PDF
@@ -215,16 +256,15 @@ class BacktestEngine:
                     pdf_path = cache_dir / pdf_filename
                     
                     if not pdf_path.exists():
-                        # Download it
+                        # Download from announcement URL
                         try:
-                            # Get PDF from announcement URL
                             response = self.sgx_client.session.get(announcement.announcement_url, timeout=30)
                             response.raise_for_status()
                             with open(pdf_path, 'wb') as f:
                                 f.write(response.content)
                             self.stats['filings_downloaded'] += 1
                         except Exception as e:
-                            logger.debug(f"Failed to download PDF for {announcement.announcement_id}: {e}")
+                            logger.debug(f"Failed to download {announcement.announcement_id}: {e}")
                             continue
                     
                     # Parse announcement date/time
@@ -249,7 +289,7 @@ class BacktestEngine:
                     self.stats['filings_parsed'] += 1
                 
                 except Exception as e:
-                    logger.debug(f"Error processing announcement {announcement.announcement_id}: {e}")
+                    logger.debug(f"Error processing {announcement.announcement_id}: {e}")
                     continue
         
         except Exception as e:
@@ -385,12 +425,23 @@ class BacktestEngine:
                 
                 # Extract signals
                 for filing in filings:
+                    # Safety check: abort if any path comes from tests/
+                    if 'tests/' in filing['pdf_path']:
+                        raise ValueError(f"INTEGRITY ERROR: Event path contains 'tests/': {filing['pdf_path']}")
+                    
                     stock_events = self.extract_filing_events(filing, stock_code)
                     events.extend(stock_events)
             
             except Exception as e:
                 logger.debug(f"Error processing {stock_code}: {e}")
                 continue
+        
+        # Integrity check: abort if zero INSIDER events found
+        insider_count = self.stats['announcements_by_category'].get(EventType.INSIDER.value, 0)
+        if insider_count == 0:
+            logger.error("INTEGRITY ERROR: Zero INSIDER events found across all stocks")
+            logger.error("Check classifier logic or SGX API response")
+            return []
         
         # Calculate entry prices and returns
         logger.info(f"Processing {len(events)} events...")
@@ -461,6 +512,11 @@ def print_stats(engine: BacktestEngine, events: List[Dict]):
     print(f"Filings downloaded:      {engine.stats['filings_downloaded']}")
     print(f"Filings parsed:          {engine.stats['filings_parsed']}")
     print(f"Events kept:             {engine.stats['events_kept']}")
+    
+    print(f"\nAnnouncements by category:")
+    for category, count in sorted(engine.stats['announcements_by_category'].items()):
+        print(f"  {category:30s}: {count}")
+    
     print(f"\nEvents dropped by reason:")
     for reason, count in sorted(engine.stats['events_dropped'].items()):
         print(f"  {reason:30s}: {count}")

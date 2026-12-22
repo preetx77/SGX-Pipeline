@@ -57,3 +57,6 @@ logs/
 
 # Runtime state (avoid overwriting local checkpoints on pull)
 state/
+research/coverage.csv
+research/events.csv
+research/cache/
