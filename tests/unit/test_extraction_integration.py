@@ -45,6 +45,28 @@ class TestExtractionIntegration:
         assert signal.signal_type == 'INSIDER_BUY', f"Expected 'INSIDER_BUY', got {signal.signal_type}"
         assert signal.direction == 'BULLISH', f"Expected 'BULLISH', got {signal.direction}"
 
+    def test_option_exercise_not_actionable(self):
+        """Test that OPTION_EXERCISE is now non-actionable (signal=False)"""
+        # Setup
+        ann = NS(announcement_id='t1', company_name='SUTL ENTERPRISE', stock_code='BHU')
+        doc = NS(text='', local_path='tests/fixtures/pdfs/BHU_option_exercise.pdf', filename='BHU_option_exercise.pdf')
+        
+        # Extract
+        extractor = DirectorDealingsExtractor()
+        dealing = extractor.extract(ann, doc)
+        
+        # Verify DirectorDealing
+        assert dealing.transaction_type == 'OPTION_EXERCISE'
+        
+        # Generate signal
+        generator = InsiderSignalGenerator()
+        signal = generator.generate(dealing)
+        
+        # OPTION_EXERCISE should NOT generate actionable signal
+        assert signal.signal is False, f"Expected signal=False for OPTION_EXERCISE, got {signal.signal}"
+        assert signal.signal_type == 'OPTION_EXERCISE'
+        assert signal.direction == 'NEUTRAL'  # Should revert to NEUTRAL when signal=False
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

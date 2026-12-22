@@ -19,6 +19,13 @@ class InsiderSignalGenerator:
         signal_type = "INFORMATION"
         confidence = self.confidence(dealing)
         reason = "No meaningful insider signal."
+        
+        # Check for conflicting form text (codes 1,2,8,9 with non-empty "others" field)
+        has_conflict = False
+        if hasattr(dealing, 'circumstances_others_text') and dealing.circumstances_others_text:
+            # Actionable codes that should NOT have "others" text
+            if dealing.transaction_type in ["MARKET_PURCHASE", "OFF_MARKET_PURCHASE", "MARKET_SELL", "OFF_MARKET_SELL"]:
+                has_conflict = True
 
         if transaction == "MARKET_PURCHASE":
 
@@ -30,6 +37,10 @@ class InsiderSignalGenerator:
                 "Director purchased shares "
                 "through the open market."
             )
+            
+            if has_conflict:
+                confidence = 50.0
+                reason += " (Note: form text conflicting, verify manually)"
 
         elif transaction == "OFF_MARKET_PURCHASE":
 
@@ -42,6 +53,10 @@ class InsiderSignalGenerator:
                 "Director purchased shares "
                 "off-market (negotiated)."
             )
+            
+            if has_conflict:
+                confidence = 50.0
+                reason += " (Note: form text conflicting, verify manually)"
 
         elif transaction == "MARKET_SELL":
 
@@ -53,6 +68,10 @@ class InsiderSignalGenerator:
                 "Director sold shares "
                 "through the open market."
             )
+            
+            if has_conflict:
+                confidence = 50.0
+                reason += " (Note: form text conflicting, verify manually)"
 
         elif transaction == "OFF_MARKET_SELL":
 
@@ -65,6 +84,10 @@ class InsiderSignalGenerator:
                 "Director sold shares "
                 "off-market (negotiated)."
             )
+            
+            if has_conflict:
+                confidence = 50.0
+                reason += " (Note: form text conflicting, verify manually)"
 
         elif transaction == "BONUS_ISSUE":
 
@@ -95,8 +118,7 @@ class InsiderSignalGenerator:
 
         elif transaction == "OPTION_EXERCISE":
 
-            signal = True
-            direction = "BULLISH"
+            signal = False  # Make non-actionable
             signal_type = "OPTION_EXERCISE"
 
             reason = (

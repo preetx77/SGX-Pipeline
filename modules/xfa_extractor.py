@@ -29,6 +29,7 @@ class XFATransaction:
     holdings_before: Optional[int] = None
     holdings_after: Optional[int] = None
     circumstances_code: Optional[str] = None
+    circumstances_others: Optional[str] = None  # "Others" text field if present
 
 
 class XFAExtractor:
