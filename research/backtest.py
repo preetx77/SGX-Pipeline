@@ -27,6 +27,7 @@ from core.classifier import classify
 from core.event_type import EventType
 from extractors.insider.director_dealings_extractor import DirectorDealingsExtractor
 from services.signals.insider_signal_generator import InsiderSignalGenerator
+import argparse
 from types import SimpleNamespace as NS
 
 logging.basicConfig(level=logging.INFO, format='%(message)s')
@@ -108,7 +109,7 @@ class BacktestEngine:
             if df is not None and len(df) > 0:
                 # Flatten MultiIndex if present, convert index to tz-naive
                 if isinstance(df.columns, pd.MultiIndex):
-                    df.columns = df.columns.droplevel(0)
+                    df.columns = df.columns.get_level_values(0)
                 df.index = pd.to_datetime(df.index).tz_localize(None)
                 self.price_cache[cache_key] = df
                 return df
@@ -127,7 +128,7 @@ class BacktestEngine:
             if df is not None and len(df) > 0:
                 # Flatten MultiIndex if present, convert index to tz-naive
                 if isinstance(df.columns, pd.MultiIndex):
-                    df.columns = df.columns.droplevel(0)
+                    df.columns = df.columns.get_level_values(0)
                 df.index = pd.to_datetime(df.index).tz_localize(None)
                 self.sti_cache = df
                 # Create trading day index for fast lookups
@@ -556,6 +557,7 @@ class BacktestEngine:
         # Calculate entry prices and returns
         logger.info(f"Processing {len(events)} events...")
         processed_events = []
+        failure_counts = {}
         
         for event in events:
             try:
@@ -605,10 +607,17 @@ class BacktestEngine:
                 processed_events.append(event)
             
             except Exception as e:
-                logger.debug(f"Error processing event: {e}")
+                logger.exception(f"Error processing event {event['stock_code']} {event['announcement_id']}: {e}")
+                failure_key = str(type(e).__name__) + ": " + str(e)[:100]
+                failure_counts[failure_key] = failure_counts.get(failure_key, 0) + 1
                 continue
         
         logger.info(f"Successfully processed {len(processed_events)} events")
+        
+        if failure_counts:
+            logger.info("\nEvent processing failure counts:")
+            for failure, count in sorted(failure_counts.items(), key=lambda x: -x[1]):
+                logger.info(f"  {count}x {failure}")
         return processed_events
 
 
@@ -652,8 +661,12 @@ def print_stats(engine: BacktestEngine, events: List[Dict]):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description='Run backtest on insider trading signals')
+    parser.add_argument('--months', type=int, default=12, help='Number of months to look back (default: 12)')
+    args = parser.parse_args()
+    
     engine = BacktestEngine()
-    events = engine.run_backtest(num_months=12)
+    events = engine.run_backtest(num_months=args.months)
     
     # Save events
     Path("research").mkdir(exist_ok=True)
