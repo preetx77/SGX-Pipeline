@@ -30,6 +30,7 @@ class XFATransaction:
     holdings_after: Optional[int] = None
     circumstances_code: Optional[str] = None
     circumstances_others: Optional[str] = None  # "Others" text field if present
+    remarks: Optional[str] = None  # Additional remarks field
 
 
 class XFAExtractor:
@@ -253,6 +254,14 @@ class XFAExtractor:
         circ_elem = trans_elem.find('circumstances/selection')
         trans.circumstances_code = XFAExtractor.extract_text(circ_elem)
         
+        # Circumstances "others" text
+        circ_others_elem = trans_elem.find('circumstances/others')
+        trans.circumstances_others = XFAExtractor.extract_text(circ_others_elem)
+        
+        # Remarks field (sibling of circumstances)
+        remarks_elem = trans_elem.find('remarks')
+        trans.remarks = XFAExtractor.extract_text(remarks_elem)
+        
         # Determine security type (which T1Ord, T2Othx, etc. has data)
         for security_path, security_code in [('T1Ord', 'ord'), ('T2Othx', 'othx'), ('T3Opt', 'opt')]:
             holdings_elem = trans_elem.find(security_path)
@@ -364,6 +373,14 @@ class XFAExtractor:
         circ_elem = trans_elem.find('circumstances/selection')
         trans.circumstances_code = XFAExtractor.extract_text(circ_elem)
         
+        # Circumstances "others" text
+        circ_others_elem = trans_elem.find('circumstances/others')
+        trans.circumstances_others = XFAExtractor.extract_text(circ_others_elem)
+        
+        # Remarks field
+        remarks_elem = trans_elem.find('remarks')
+        trans.remarks = XFAExtractor.extract_text(remarks_elem)
+        
         # Holdings (T1Ord for Form 3)
         holdings_elem = trans_elem.find('T1Ord')
         if holdings_elem is not None:
@@ -419,3 +436,4 @@ class XFAExtractor:
             return form3
         
         return None
+

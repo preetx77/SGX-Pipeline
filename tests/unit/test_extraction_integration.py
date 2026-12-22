@@ -66,8 +66,13 @@ class TestExtractionIntegration:
         # Market purchase should have high confidence
         assert signal.confidence == 98.0
 
-    def test_market_sell_505_via_extraction(self):
-        """Test 505_disposal_1.pdf: MARKET_SELL through extraction."""
+    def test_market_sell_505_via_extraction_conflicting(self):
+        """Test 505_disposal_1.pdf: MARKET_SELL with conflicting circumstances_others text.
+        
+        This PDF has code 8 (MARKET_SELL) but circumstances_others contains
+        "Acceptance of employee share options..." which contradicts market disposal.
+        Expected: confidence=50 due to conflicting text.
+        """
         ann = NS(announcement_id='t1', company_name='ASIAMEDIC', stock_code='505')
         doc = NS(text='', local_path='tests/fixtures/pdfs/505_disposal_1.pdf', filename='505_disposal_1.pdf')
         
@@ -78,6 +83,32 @@ class TestExtractionIntegration:
         dealing = dealings[0]
         assert dealing.transaction_type == 'MARKET_SELL'
         assert dealing.shares == 400000
+        # Must have conflicting text
+        assert dealing.circumstances_others is not None
+        
+        generator = InsiderSignalGenerator()
+        signal = generator.generate(dealing)
+        
+        assert signal.signal is True
+        assert signal.signal_type == 'INSIDER_SELL'
+        assert signal.direction == 'BEARISH'
+        # MUST be confidence=50 due to conflicting circumstances_others text
+        assert signal.confidence == 50.0, f"Expected 50 (conflicting text), got {signal.confidence}"
+        assert "conflicting" in signal.reason.lower()
+
+    def test_lvy_market_sell_clean(self):
+        """Test LYY_market_sell.pdf: Clean MARKET_SELL with empty circumstances_others."""
+        ann = NS(announcement_id='t1', company_name='SINOCLOUD', stock_code='LYY')
+        doc = NS(text='', local_path='tests/fixtures/pdfs/LYY_market_sell.pdf', filename='LYY_market_sell.pdf')
+        
+        extractor = DirectorDealingsExtractor()
+        dealings = extractor.extract_all(ann, doc)
+        
+        assert len(dealings) == 1
+        dealing = dealings[0]
+        assert dealing.transaction_type == 'MARKET_SELL'
+        # Clean filing with no conflicting text
+        assert dealing.circumstances_others is None
         
         generator = InsiderSignalGenerator()
         signal = generator.generate(dealing)
@@ -86,7 +117,8 @@ class TestExtractionIntegration:
         assert signal.signal_type == 'INSIDER_SELL'
         assert signal.direction == 'BEARISH'
         # Clean MARKET_SELL should have high confidence
-        assert signal.confidence == 98.0
+        assert signal.confidence == 98.0, f"Expected 98 (clean), got {signal.confidence}"
+        assert "conflicting" not in signal.reason.lower()
 
     def test_option_exercise_not_actionable(self):
         """Test that OPTION_EXERCISE is now non-actionable (signal=False)"""
