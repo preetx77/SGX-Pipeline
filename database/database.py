@@ -48,33 +48,118 @@ class DatabaseManager:
 
     def _run_migrations(self):
         """Run any pending schema migrations"""
-        # Migration 1: Add trans_seq column to insider_signals if it doesn't exist
+        # Migration 1: Rebuild insider_signals table with proper (announcement_id, trans_seq) UNIQUE constraint
+        # Only run if old column-level UNIQUE(announcement_id) exists
         try:
-            # Check if trans_seq column exists
             cursor = self.connection.cursor()
+            
+            # Check if trans_seq column exists
             cursor.execute("PRAGMA table_info(insider_signals)")
             columns = [row[1] for row in cursor.fetchall()]
             
             if 'trans_seq' not in columns:
-                logging.info("Adding trans_seq column to insider_signals table")
-                self.cursor.execute("""
-                    ALTER TABLE insider_signals ADD COLUMN trans_seq TEXT
-                """)
+                logging.info("Migrating insider_signals table: adding trans_seq and updating UNIQUE constraint")
                 
-                # Create unique index on (announcement_id, trans_seq)
-                # Drop old unique constraint if it exists
-                logging.info("Creating UNIQUE index on (announcement_id, trans_seq)")
-                self.cursor.execute("""
-                    CREATE UNIQUE INDEX IF NOT EXISTS idx_announcement_trans_seq 
-                    ON insider_signals(announcement_id, trans_seq)
-                """)
+                # Start transaction
+                self.connection.execute("BEGIN TRANSACTION")
                 
-                self.connection.commit()
-                logging.info("Migration completed: trans_seq column and index added")
+                try:
+                    # Create new table with correct schema
+                    self.cursor.execute("""
+                        CREATE TABLE insider_signals_new (
+                            signal_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            announcement_id TEXT NOT NULL,
+                            trans_seq TEXT,
+                            company_name TEXT,
+                            stock_code TEXT,
+                            director_name TEXT,
+                            filer_type TEXT DEFAULT 'DIRECTOR',
+                            is_corporate_entity INTEGER DEFAULT 0,
+                            signal INTEGER,
+                            signal_type TEXT,
+                            direction TEXT,
+                            decision TEXT,
+                            confidence REAL,
+                            shares INTEGER,
+                            price REAL,
+                            value REAL,
+                            direct_interest_before INTEGER,
+                            direct_interest_after INTEGER,
+                            created_at TEXT,
+                            UNIQUE(announcement_id, trans_seq),
+                            FOREIGN KEY (announcement_id)
+                                REFERENCES announcements(announcement_id)
+                        )
+                    """)
+                    
+                    # Copy data from old table, setting trans_seq to 'A' (old trans_seq column doesn't exist yet)
+                    self.cursor.execute("""
+                        INSERT INTO insider_signals_new (
+                            signal_id,
+                            announcement_id,
+                            trans_seq,
+                            company_name,
+                            stock_code,
+                            director_name,
+                            filer_type,
+                            is_corporate_entity,
+                            signal,
+                            signal_type,
+                            direction,
+                            decision,
+                            confidence,
+                            shares,
+                            price,
+                            value,
+                            direct_interest_before,
+                            direct_interest_after,
+                            created_at
+                        )
+                        SELECT
+                            signal_id,
+                            announcement_id,
+                            'A',
+                            company_name,
+                            stock_code,
+                            director_name,
+                            filer_type,
+                            is_corporate_entity,
+                            signal,
+                            signal_type,
+                            direction,
+                            decision,
+                            confidence,
+                            shares,
+                            price,
+                            value,
+                            direct_interest_before,
+                            direct_interest_after,
+                            created_at
+                        FROM insider_signals
+                    """)
+                    
+                    # Drop old table
+                    self.cursor.execute("DROP TABLE insider_signals")
+                    
+                    # Rename new table
+                    self.cursor.execute("ALTER TABLE insider_signals_new RENAME TO insider_signals")
+                    
+                    # Create unique index
+                    self.cursor.execute("""
+                        CREATE UNIQUE INDEX IF NOT EXISTS idx_announcement_trans_seq 
+                        ON insider_signals(announcement_id, trans_seq)
+                    """)
+                    
+                    self.connection.commit()
+                    logging.info("Migration completed: insider_signals table rebuilt with (announcement_id, trans_seq) UNIQUE constraint")
+                    
+                except Exception as e:
+                    self.connection.rollback()
+                    logging.error(f"Migration failed, rolled back: {e}")
+                    raise
+                    
         except sqlite3.Error as e:
-            logging.error(f"Migration failed: {e}")
-            # Don't raise - allow app to continue with potential data issues
-            # but log it prominently
+            logging.error(f"Migration check failed: {e}")
             raise
 
     def execute(
