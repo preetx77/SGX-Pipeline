@@ -3,6 +3,7 @@
 import pytest
 from types import SimpleNamespace as NS
 from extractors.insider.director_dealings_extractor import DirectorDealingsExtractor
+from services.signals.insider_signal_generator import InsiderSignalGenerator
 
 
 class TestNewFixtures:
@@ -68,6 +69,32 @@ class TestNewFixtures:
         assert dealing.transaction_type == 'OPTION_EXERCISE', f"Expected OPTION_EXERCISE, got {dealing.transaction_type}"
         assert dealing.shares == 494000
         assert dealing.price == pytest.approx(0.46481781376518216, rel=1e-9)
+    
+    def test_LYY_market_sell_clean(self):
+        """Test LYY_market_sell.pdf: Clean MARKET_SELL (code 8, no others text)"""
+        ann = NS(announcement_id='t1', company_name='SINOCLOUD', stock_code='LYY')
+        doc = NS(text='', local_path='tests/fixtures/pdfs/LYY_market_sell.pdf', filename='LYY_market_sell.pdf')
+        
+        extractor = DirectorDealingsExtractor()
+        dealings = extractor.extract_all(ann, doc)
+        
+        assert len(dealings) == 1
+        dealing = dealings[0]
+        
+        assert dealing.transaction_type == 'MARKET_SELL', f"Expected MARKET_SELL, got {dealing.transaction_type}"
+        assert dealing.shares == 642000
+        assert dealing.price == 0.075
+        assert dealing.direct_interest_before == 647000
+        assert dealing.direct_interest_after == 5000
+        
+        # Test signal generation
+        gen = InsiderSignalGenerator()
+        signal = gen.generate(dealing)
+        
+        assert signal.signal is True, "MARKET_SELL should generate actionable signal"
+        assert signal.direction == 'BEARISH'
+        assert signal.confidence == 98.0, "Clean MARKET_SELL should have high confidence"
+        assert "conflicting" not in signal.reason.lower()
 
 
 if __name__ == "__main__":

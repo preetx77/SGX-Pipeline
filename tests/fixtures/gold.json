@@ -138,17 +138,35 @@
       "holdings_before": 47514942,
       "holdings_after": 48008942,
       "circumstances_code": "12"
+    },
+    {
+      "filename": "LYY_market_sell.pdf",
+      "form_type": "Form 1",
+      "xfa_path": "data/SFA289/Form1/Part3/Transaction[@seq='A']",
+      "director_name": "Wan Ngar Yin, David",
+      "issuer_name": "SinoCloud Group Limited",
+      "notification_date": "2023-05-11",
+      "transaction_date": "2023-05-11",
+      "transaction_count": 1,
+      "direction": "SELL",
+      "shares": 642000,
+      "shares_source": "parsed",
+      "price_per_share": 0.075,
+      "holdings_before": 647000,
+      "holdings_after": 5000,
+      "circumstances_code": "8",
+      "note": "Clean MARKET_SELL: code 8, non-empty price, clear holdings change"
     }
   ],
   "direction_calculation": "BUY if (holdings_after - holdings_before) > 0; SELL if < 0; NONE if = 0 or null/undefined. Derived shares = abs(holdings_after - holdings_before) when numShares field is N.A. or missing but holdings exist.",
   "notes": {
-    "coverage": "14 fixtures: 4 original (1 OFF_MARKET_BUY, 1 MARKET_BUY derived, 1 Form3 NONE, 1 Form3 SELL) + 4 new (1 MARKET_SELL code 8, 1 RIGHTS code 4, 1 SHARE_AWARD code 10, 1 OPTION_EXERCISE code 12)",
+    "coverage": "15 fixtures: 4 original + 4 new (SELL,RIGHTS,AWARD,EXERCISE) + 1 clean MARKET_SELL",
     "shares_source": "parsed = extracted from numShares field; derived = calculated from holdings change when numShares was null",
     "circumstances_codes_tested": {
       "1": "MARKET_PURCHASE (form1_chan)",
       "2": "OFF_MARKET_PURCHASE (form1_buy, form3_disposal)",
       "4": "RIGHTS_ISSUE (1F1_rights_issue)",
-      "8": "MARKET_SELL (505_disposal_1)",
+      "8": "MARKET_SELL (505_disposal_1, LYY_market_sell)",
       "10": "SHARE_AWARD (42C_share_award)",
       "12": "OPTION_EXERCISE (BHU_option_exercise)",
       "15": "UNKNOWN (form3_bain)"
