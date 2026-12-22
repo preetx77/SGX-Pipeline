@@ -154,7 +154,8 @@ class DirectorDealingsExtractor:
             direct_interest_before=trans.holdings_before,
             direct_interest_after=trans.holdings_after,
             extraction_source=extraction_source,
-            trans_seq=trans.trans_seq
+            trans_seq=trans.trans_seq,
+            circumstances_others=trans.circumstances_others
         )
     
     def _map_xfa_direction_to_transaction_type(self, direction, shares, consideration, circumstances_code):

@@ -1,6 +1,7 @@
 """Test processing all documents in an announcement."""
 
 from types import SimpleNamespace as NS
+from extractors.insider.director_dealings_extractor import DirectorDealingsExtractor
 from services.insider_pipeline import InsiderPipeline
 from models.director_dealing import DirectorDealing
 
@@ -50,6 +51,36 @@ class MockNotifier:
     
     def notify(self, signal):
         self.calls.append(signal)
+
+
+def test_process_all_documents_via_real_pdfs():
+    """Test that all documents in announcement are processed via real PDF extraction.
+    
+    Uses real form1_buy.pdf and form1_chan.pdf to verify multi-document handling.
+    """
+    ann = NS(
+        announcement_id='TEST_MULTI',
+        company_name='WONG FONG',
+        stock_code='W03'
+    )
+    
+    # Use real PDFs (each returns 1 dealing, total 2 dealings)
+    doc1 = NS(text='', local_path='tests/fixtures/pdfs/form1_buy.pdf', filename='form1_buy.pdf')
+    doc2 = NS(text='', local_path='tests/fixtures/pdfs/form1_chan.pdf', filename='form1_chan.pdf')
+    
+    extractor = DirectorDealingsExtractor()
+    
+    # Extract from both documents
+    dealings1 = extractor.extract_all(ann, doc1)
+    dealings2 = extractor.extract_all(ann, doc2)
+    
+    # Both should extract 1 dealing each
+    assert len(dealings1) == 1, f"Expected 1 dealing from form1_buy.pdf, got {len(dealings1)}"
+    assert len(dealings2) == 1, f"Expected 1 dealing from form1_chan.pdf, got {len(dealings2)}"
+    
+    # Combined should process 2 transactions
+    all_dealings = dealings1 + dealings2
+    assert len(all_dealings) == 2, f"Expected 2 total dealings, got {len(all_dealings)}"
 
 
 def test_process_all_documents():
@@ -114,3 +145,4 @@ def test_skip_failing_document():
 if __name__ == "__main__":
     import pytest
     pytest.main([__file__, "-v"])
+

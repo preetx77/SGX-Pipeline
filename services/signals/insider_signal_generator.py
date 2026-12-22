@@ -22,7 +22,7 @@ class InsiderSignalGenerator:
         
         # Check for conflicting form text (codes 1,2,8,9 with non-empty "others" field)
         has_conflict = False
-        if hasattr(dealing, 'circumstances_others_text') and dealing.circumstances_others_text:
+        if hasattr(dealing, 'circumstances_others') and dealing.circumstances_others:
             # Actionable codes that should NOT have "others" text
             if dealing.transaction_type in ["MARKET_PURCHASE", "OFF_MARKET_PURCHASE", "MARKET_SELL", "OFF_MARKET_SELL"]:
                 has_conflict = True
@@ -175,3 +175,4 @@ class InsiderSignalGenerator:
             return 75.0
 
         return 98.0
+

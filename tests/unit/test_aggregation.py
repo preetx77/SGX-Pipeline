@@ -1,6 +1,7 @@
 """Test signal aggregation logic."""
 
 from types import SimpleNamespace as NS
+from extractors.insider.director_dealings_extractor import DirectorDealingsExtractor
 from services.insider_pipeline import InsiderPipeline
 from services.signals.insider_signal_generator import InsiderSignalGenerator
 from models.director_dealing import DirectorDealing
@@ -12,6 +13,29 @@ class MockRepository:
     
     def insert(self, signal):
         pass
+
+
+def test_market_buy_via_real_pdf():
+    """Test real form1_chan.pdf: MARKET_PURCHASE signal generation.
+    
+    Verifies single transaction uses normal (non-'Multiple') message.
+    """
+    ann = NS(announcement_id='t1', company_name='WONG FONG', stock_code='W03')
+    doc = NS(text='', local_path='tests/fixtures/pdfs/form1_chan.pdf', filename='form1_chan.pdf')
+    
+    extractor = DirectorDealingsExtractor()
+    dealings = extractor.extract_all(ann, doc)
+    
+    assert len(dealings) == 1
+    dealing = dealings[0]
+    
+    gen = InsiderSignalGenerator()
+    signal = gen.generate(dealing)
+    
+    # Single transaction should not say "Multiple"
+    assert signal.signal is True
+    assert "Multiple" not in signal.reason or signal.reason.count("transaction") == 1
+    assert signal.direction == "BULLISH"
 
 
 class TestAggregation:
@@ -156,3 +180,4 @@ class TestAggregation:
 if __name__ == "__main__":
     import pytest
     pytest.main([__file__, "-v"])
+

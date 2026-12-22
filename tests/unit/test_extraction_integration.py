@@ -45,6 +45,49 @@ class TestExtractionIntegration:
         assert signal.signal_type == 'INSIDER_BUY', f"Expected 'INSIDER_BUY', got {signal.signal_type}"
         assert signal.direction == 'BULLISH', f"Expected 'BULLISH', got {signal.direction}"
 
+    def test_form1_chan_market_purchase_via_extraction(self):
+        """Test form1_chan.pdf: MARKET_PURCHASE extraction to signal."""
+        ann = NS(announcement_id='t1', company_name='WONG FONG', stock_code='W03')
+        doc = NS(text='', local_path='tests/fixtures/pdfs/form1_chan.pdf', filename='form1_chan.pdf')
+        
+        extractor = DirectorDealingsExtractor()
+        dealings = extractor.extract_all(ann, doc)
+        
+        assert len(dealings) == 1
+        dealing = dealings[0]
+        assert dealing.transaction_type == 'MARKET_PURCHASE'
+        
+        generator = InsiderSignalGenerator()
+        signal = generator.generate(dealing)
+        
+        assert signal.signal is True
+        assert signal.signal_type == 'INSIDER_BUY'
+        assert signal.direction == 'BULLISH'
+        # Market purchase should have high confidence
+        assert signal.confidence == 98.0
+
+    def test_market_sell_505_via_extraction(self):
+        """Test 505_disposal_1.pdf: MARKET_SELL through extraction."""
+        ann = NS(announcement_id='t1', company_name='ASIAMEDIC', stock_code='505')
+        doc = NS(text='', local_path='tests/fixtures/pdfs/505_disposal_1.pdf', filename='505_disposal_1.pdf')
+        
+        extractor = DirectorDealingsExtractor()
+        dealings = extractor.extract_all(ann, doc)
+        
+        assert len(dealings) == 1
+        dealing = dealings[0]
+        assert dealing.transaction_type == 'MARKET_SELL'
+        assert dealing.shares == 400000
+        
+        generator = InsiderSignalGenerator()
+        signal = generator.generate(dealing)
+        
+        assert signal.signal is True
+        assert signal.signal_type == 'INSIDER_SELL'
+        assert signal.direction == 'BEARISH'
+        # Clean MARKET_SELL should have high confidence
+        assert signal.confidence == 98.0
+
     def test_option_exercise_not_actionable(self):
         """Test that OPTION_EXERCISE is now non-actionable (signal=False)"""
         # Setup
@@ -70,3 +113,4 @@ class TestExtractionIntegration:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+

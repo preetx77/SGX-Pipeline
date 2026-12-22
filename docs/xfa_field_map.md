@@ -6,6 +6,7 @@
 
 Decoded from XFA template choice lists (exclGroup elements):
 
+#### Form 1 Circumstances Codes (All codes 1-15 available)
 | Code | Meaning | Category | Actionable | Maps To |
 |------|---------|----------|-----------|---------|
 | 1 | Market transaction (acquisition) | Market | ✓ Yes | MARKET_PURCHASE |
@@ -23,6 +24,21 @@ Decoded from XFA template choice lists (exclGroup elements):
 | 14 | Corporate action (specify) | Corporate | ✗ No | UNKNOWN |
 | 15 | Others (specify) | Unknown | ✗ No | UNKNOWN |
 
+#### Form 3 Circumstances Codes (Subset: 1-6, 8, 9, 13-15 only - NO codes 10, 11, 12)
+| Code | Meaning | Category | Actionable | Maps To |
+|------|---------|----------|-----------|---------|
+| 1 | Market transaction (acquisition) | Market | ✓ Yes | MARKET_PURCHASE |
+| 2 | Off-market transaction (married deals) | Off-market | ✓ Yes | OFF_MARKET_PURCHASE |
+| 3 | Physical settlement of derivatives | Corporate | ✗ No | UNKNOWN |
+| 4 | Rights issue | Corporate | ✗ No | RIGHTS_ISSUE |
+| 5 | Placement | Corporate | ✗ No | UNKNOWN |
+| 6 | Conversion/exercise of rights/options | Corporate | ✓ Yes | OPTION_EXERCISE |
+| 8 | Market transaction (disposal) | Market | ✓ Yes | MARKET_SELL |
+| 9 | Off-market transaction (disposal) | Off-market | ✓ Yes | OFF_MARKET_SELL |
+| 13 | Acceptance of take-over offer | Corporate | ✗ No | UNKNOWN |
+| 14 | Corporate action (specify) | Corporate | ✗ No | UNKNOWN |
+| 15 | Others (specify) | Unknown | ✗ No | UNKNOWN |
+
 ### Mapping Rules
 
 ```
@@ -32,8 +48,9 @@ Decoded from XFA template choice lists (exclGroup elements):
    - Code 8 → MARKET_SELL (requires holdings decrease)
    - Code 9 → OFF_MARKET_SELL (requires holdings decrease)
    - Code 4 → RIGHTS_ISSUE (non-actionable)
-   - Code 6 or 12 → OPTION_EXERCISE (actionable, creates signal)
-   - Code 10 or 11 → SHARE_AWARD (non-actionable)
+   - Code 6 → OPTION_EXERCISE (actionable, creates signal)
+   - Code 12 (Form 1 only) → OPTION_EXERCISE (actionable, creates signal)
+   - Code 10, 11 (Form 1 only) → SHARE_AWARD (non-actionable)
 
 2. Invalid combinations (direction/code mismatch):
    - Code 1 with holdings decrease → UNKNOWN
@@ -69,10 +86,8 @@ Decoded from XFA template choice lists (exclGroup elements):
 
 ### Form 1 & Form 3 XFA Template Decoding
 
-Both Form 1 and Form 3 use identical `circumstances/selection` code structure:
-
 **Form 1 Path:** `data/SFA289/Form1/Part3/Transaction[@seq]/circumstances/selection`
 **Form 3 Path:** `data/SFA289/Form3/Part2/Transaction[@seq]/circumstances/selection`
 
-The XFA template exclGroup for both forms contains the choice list with codes 1-15 as documented above. The extraction logic in XFAExtractor handles both forms identically.
+Note: Form 3 XFA template has fewer circumstance codes available (1-6, 8, 9, 13-15 only). Employee share award codes (10, 11, 12) are not applicable to Form 3 filings.
 

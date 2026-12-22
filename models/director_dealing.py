@@ -53,3 +53,5 @@ class DirectorDealing:
     extraction_source: str | None = None  # "xfa" or "text"
 
     trans_seq: str | None = None  # Transaction sequence (A, B, C, etc.) from XFA
+
+    circumstances_others: str | None = None  # "Others" text from circumstances field in XFA
