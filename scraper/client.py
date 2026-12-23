@@ -230,15 +230,27 @@ class SGXClient:
         company_name,
         period_start,
         period_end,
-        page_size=100
+        page_size=100,
+        max_pages=200
     ):
-
-        page_start = 0
+        """
+        Iterate through all company announcements, fetching page by page.
         
-        while True:
+        Args:
+            company_name: Company name to search
+            period_start: Start date (dd/mm/yyyy)
+            period_end: End date (dd/mm/yyyy)
+            page_size: Items per page (default 100)
+            max_pages: Safety cap on pages to fetch (default 200)
+        
+        Note: SGX API uses pagestart as a PAGE NUMBER (0, 1, 2, ...), not an offset.
+        """
+        page_num = 0
+        
+        while page_num < max_pages:
             result = self.get_company_announcement_page(
                 company_name = company_name,
-                page_start = page_start,
+                page_start = page_num,
                 page_size = page_size,
                 period_start = period_start,
                 period_end = period_end
@@ -246,14 +258,20 @@ class SGXClient:
             announcements = result["announcement"]
 
             if not announcements:
+                # Empty page - we've reached the end
                 break
+            
             for announcement in announcements:
                 yield announcement
 
             if len(announcements) < page_size:
+                # Partial page - this is the last page
                 break
         
-            page_start += page_size
+            page_num += 1
+        
+        if page_num >= max_pages:
+            logging.warning(f"Hit max_pages cap ({max_pages}) for {company_name}. May be missing announcements.")
 
 
     # ------------------------------------------------------------------------------------
