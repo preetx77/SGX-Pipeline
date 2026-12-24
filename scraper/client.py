@@ -228,8 +228,8 @@ class SGXClient:
     def iter_company_announcements(
         self,
         company_name,
-        period_start,
-        period_end,
+        period_start=None,
+        period_end=None,
         page_size=100,
         max_pages=200
     ):
@@ -238,12 +238,13 @@ class SGXClient:
         
         Args:
             company_name: Company name to search
-            period_start: Start date (dd/mm/yyyy)
-            period_end: End date (dd/mm/yyyy)
+            period_start: Start date as UNIX timestamp (int) or None for all history
+            period_end: End date as UNIX timestamp (int) or None for all history
             page_size: Items per page (default 100)
             max_pages: Safety cap on pages to fetch (default 200)
         
         Note: SGX API uses pagestart as a PAGE NUMBER (0, 1, 2, ...), not an offset.
+        Note: Based on testing, SGX API may ignore date parameters and return all history.
         """
         page_num = 0
         
