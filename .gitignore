@@ -55,8 +55,10 @@ data/processed/
 logs/
 *.log
 
-# Runtime state (avoid overwriting local checkpoints on pull)
-state/
+# Runtime state files (state_manager.py writes these)
+state/last_processed.txt
+
+# Research outputs
 research/coverage.csv
 research/events.csv
 research/cache/
