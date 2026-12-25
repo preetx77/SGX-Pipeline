@@ -1,0 +1,6 @@
+Stage 5 Expanded (49 companies)
+Start time (UTC): 2026-10-29T00:00:00
+Watchlist size: 49 companies (32 baseline + 17 expanded)
+Measurement: All 49 have insider filings (1-63 filings each)
+Duration: 24 hours
+Created: 2026-10-28T22:52:14.221238
